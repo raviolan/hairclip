@@ -15,6 +15,7 @@ class ConfigStore {
   static bool deserialize(const char *json, DeviceConfig &config);
 
  private:
+  static bool serializeConfig(const DeviceConfig &config, String &json);
   DeviceConfig config_;
 };
 

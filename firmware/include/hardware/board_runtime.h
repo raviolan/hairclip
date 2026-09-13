@@ -46,6 +46,7 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   device::DeviceConfig config_ = device::defaultConfig();
   input::InputEvent pendingEvent_ = input::InputEvent::None;
   int32_t tickerX_ = 0;
+  int64_t tickerXQ16_ = 0;
   int32_t tickerTextWidth_ = 0;
   uint32_t lastFrameMs_ = 0;
   uint32_t blinkChangedAtMs_ = 0;

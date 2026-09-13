@@ -15,6 +15,7 @@ class BleConfigService final {
   void publish(const device::DeviceConfig &config);
   const char *deviceName() const;
  private:
+  void publishResult(uint8_t transferId, bool accepted, const char *reason = nullptr);
   char deviceName_[18] = "Hairclip-0000";
   device::ConfigStore *store_ = nullptr;
   String inbound_;

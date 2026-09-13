@@ -3,15 +3,11 @@ import { Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pre
 
 import { ConfigControls } from './src/components/ConfigControls';
 import { DevicePreview } from './src/components/DevicePreview';
-import { defaultDeviceConfig, type DeviceConfig } from './src/device/config';
+import { defaultDeviceConfig, sameDeviceConfig, snapshotDeviceConfig, type DeviceConfig } from './src/device/config';
 import { SimulatorController } from './src/device/simulatorController';
 import { simulatorDeviceInfo } from './src/device/deviceInfo';
 import { SessionController, type ConnectionState } from './src/device/sessionController';
 import type { HairclipDevice } from './src/device/bleTransport';
-
-const sameList = <T,>(left: T[], right: T[]) => left.length === right.length && left.every((value, index) => value === right[index]);
-const sameConfig = (left: DeviceConfig, right: DeviceConfig) => left.activeMessageIndex === right.activeMessageIndex && left.theme === right.theme && left.brightness === right.brightness && left.orientation === right.orientation && left.displayMode === right.displayMode && left.tickerSpeed === right.tickerSpeed && left.flashSpeed === right.flashSpeed && left.fontSize === right.fontSize && left.swipeFontSize === right.swipeFontSize && left.flashFontSize === right.flashFontSize && sameList(left.messages, right.messages) && sameList(left.quickThemeRotation, right.quickThemeRotation);
-const snapshot = (config: DeviceConfig): DeviceConfig => ({ ...config, messages: [...config.messages], quickThemeRotation: [...config.quickThemeRotation] });
 
 export default function App() {
   const controller = useMemo(() => new SessionController(new SimulatorController()), []);
@@ -27,7 +23,7 @@ export default function App() {
   const editedSinceLoad = useRef(false);
   const saveMessageTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const setEditable = (next: DeviceConfig) => { editableRef.current = next; setConfig(next); };
-  const setCommitted = (next: DeviceConfig) => { const copy = snapshot(next); committedRef.current = copy; setCommittedConfig(copy); };
+  const setCommitted = (next: DeviceConfig) => { const copy = snapshotDeviceConfig(next); committedRef.current = copy; setCommittedConfig(copy); };
 
   useEffect(() => {
     let active = true;
@@ -36,7 +32,7 @@ export default function App() {
     const unDevice = controller.observeDevice((received) => {
       const current = editableRef.current;
       const baseline = committedRef.current;
-      const hasUnsavedEdits = baseline ? !sameConfig(current, baseline) : editedSinceLoad.current;
+      const hasUnsavedEdits = baseline ? !sameDeviceConfig(current, baseline) : editedSinceLoad.current;
       setCommitted(received);
       if (!hasUnsavedEdits) {
         editedSinceLoad.current = false;
@@ -48,7 +44,7 @@ export default function App() {
     return () => { active = false; unobserve(); unDevice(); unconnection(); clearTimeout(saveMessageTimer.current); };
   }, [controller]);
 
-  const dirty = !!committedConfig && !sameConfig(config, committedConfig);
+  const dirty = !!committedConfig && !sameDeviceConfig(config, committedConfig);
   const connected = connection === 'connected';
   const change = (next: Partial<DeviceConfig>) => { editedSinceLoad.current = true; setSaveMessage(undefined); void controller.update(next); };
   const requestDisconnect = () => Alert.alert('Disconnect Hairclip?', undefined, [
@@ -58,12 +54,12 @@ export default function App() {
   const connect = async (device: HairclipDevice) => { const didConnect = await controller.connect(device); if (didConnect) setConnectedDevice(device); else setConnectedDevice(undefined); };
   const save = async () => {
     if (!connected || saving || !dirty) return;
-    const sent = snapshot(editableRef.current);
+    const sent = snapshotDeviceConfig(editableRef.current);
     setSaving(true); setSaveMessage(undefined);
     try {
-      await controller.save(sent);
-      setCommitted(sent);
-      if (sameConfig(editableRef.current, sent)) editedSinceLoad.current = false;
+      const confirmed = await controller.save(sent);
+      setCommitted(confirmed);
+      if (sameDeviceConfig(editableRef.current, confirmed)) editedSinceLoad.current = false;
       setSaveMessage('Saved ✓');
       clearTimeout(saveMessageTimer.current);
       saveMessageTimer.current = setTimeout(() => setSaveMessage(undefined), 1800);

@@ -17,8 +17,9 @@ constexpr uint16_t kDisplayWidth = hardware::TDisplayS3Display::kLandscapeWidth;
 constexpr uint16_t kDisplayHeight = hardware::TDisplayS3Display::kLandscapeHeight;
 constexpr uint32_t kDebounceMs = 30;
 constexpr uint32_t kFrameIntervalMs = 33;
-constexpr uint16_t kTickerMinPixelsPerSecond = 18;
-constexpr uint16_t kTickerMaxPixelsPerSecond = 66;
+constexpr uint16_t kSwipeMinPixelsPerSecond = 18;
+constexpr uint16_t kSwipeMaxPixelsPerSecond = 180;
+constexpr uint16_t kSwipeSpeedMaximum = 200;
 constexpr uint32_t kBlinkIntervalMs = 600;
 constexpr char kEmptyMessage[] = "-";
 }  // namespace
@@ -87,8 +88,9 @@ void BoardRuntime::tick(uint32_t nowMs) {
     if (nowMs - blinkChangedAtMs_ >= blinkIntervalMs()) { blinkVisible_ = !blinkVisible_; blinkChangedAtMs_ = nowMs; drawTickerFrame(); }
     return;
   }
-  tickerX_ -= max<int32_t>(1, (tickerPixelsPerSecond() * elapsed) / 1000);
-  if (tickerX_ + tickerTextWidth_ < 0) tickerX_ = kDisplayWidth;
+  tickerXQ16_ -= (static_cast<int64_t>(tickerPixelsPerSecond()) * elapsed << 16) / 1000;
+  tickerX_ = static_cast<int32_t>(tickerXQ16_ >> 16);
+  if (tickerX_ + tickerTextWidth_ < 0) { tickerXQ16_ = static_cast<int64_t>(kDisplayWidth) << 16; tickerX_ = kDisplayWidth; }
   drawTickerFrame();
 }
 
@@ -115,6 +117,7 @@ void BoardRuntime::resetTicker(uint32_t nowMs) {
   blinkChangedAtMs_ = nowMs;
   if (spriteReady_) { sprite_.setFont(messageFont()); tickerTextWidth_ = sprite_.textWidth(message); }
   else { display_.setFont(messageFont()); tickerTextWidth_ = display_.textWidth(message); }
+  tickerXQ16_ = static_cast<int64_t>(kDisplayWidth) << 16;
   tickerX_ = kDisplayWidth;
   lastFrameMs_ = nowMs;
 }
@@ -176,7 +179,7 @@ const lgfx::GFXfont *BoardRuntime::messageFont() const {
 }
 
 uint16_t BoardRuntime::tickerPixelsPerSecond() const {
-  return kTickerMinPixelsPerSecond + ((kTickerMaxPixelsPerSecond - kTickerMinPixelsPerSecond) * config_.tickerSpeed + 50) / 100;
+  return kSwipeMinPixelsPerSecond + ((kSwipeMaxPixelsPerSecond - kSwipeMinPixelsPerSecond) * config_.tickerSpeed + kSwipeSpeedMaximum / 2) / kSwipeSpeedMaximum;
 }
 
 uint32_t BoardRuntime::blinkIntervalMs() const { return 1000 - config_.flashSpeed * 8; }
