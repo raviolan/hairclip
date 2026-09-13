@@ -5,6 +5,23 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "web": { "bundler": "metro" }
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "modes": [
+            "central"
+          ],
+          "bluetoothAlwaysPermission": "Allow Hairclip Companion to connect to your Hairclip display."
+        }
+      ]
+    ],
+    "ios": {
+      "bundleIdentifier": "com.anonymous.hairclip-companion"
+    }
   }
 }

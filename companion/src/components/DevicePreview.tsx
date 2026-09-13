@@ -1,37 +1,7 @@
-import { StyleSheet, Text, View } from 'react-native';
-
-import type { DeviceConfig, ThemeId } from '../device/config';
-
-export const DEVICE_SCREEN_WIDTH = 320;
-export const DEVICE_SCREEN_HEIGHT = 170;
-
-const themes: Record<ThemeId, { background: string; foreground: string }> = {
-  ocean: { background: '#075985', foreground: '#ecfeff' },
-  sunset: { background: '#9a3412', foreground: '#fff7ed' },
-  mono: { background: '#262626', foreground: '#f5f5f5' },
-};
-
-export function DevicePreview({ config }: { config: DeviceConfig }) {
-  const theme = themes[config.theme] ?? themes.ocean;
-  const dimOpacity = (100 - config.brightness) / 100;
-
-  return (
-    <View style={styles.frame}>
-      <View style={[styles.screen, { backgroundColor: theme.background }]}> 
-        <Text style={[styles.label, { color: theme.foreground }]}>Hairclip</Text>
-        <Text style={[styles.message, { color: theme.foreground }]} numberOfLines={3}>
-          {config.message || '…'}
-        </Text>
-        <View pointerEvents="none" style={[styles.dim, { opacity: dimOpacity }]} />
-      </View>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  frame: { width: '100%', maxWidth: 640, alignSelf: 'center', borderRadius: 14, padding: 8, backgroundColor: '#1f2937' },
-  screen: { aspectRatio: DEVICE_SCREEN_WIDTH / DEVICE_SCREEN_HEIGHT, borderRadius: 8, overflow: 'hidden', padding: '7%', justifyContent: 'space-between' },
-  label: { fontSize: 14, fontWeight: '600' },
-  message: { fontSize: 25, fontWeight: '700' },
-  dim: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000' },
-});
+import { useEffect, useRef, useState } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
+import { useFonts } from 'expo-font';
+import { BLINK_INTERVAL_MS, themeColors, tickerPixelsPerSecond, type DeviceConfig } from '../device/config';
+export const DEVICE_SCREEN_WIDTH = 320, DEVICE_SCREEN_HEIGHT = 170;
+export function DevicePreview({ config }: { config: DeviceConfig }) { const [loaded] = useFonts({ PressStart2P: require('../../../assets/fonts/PressStart2P-Regular.ttf') }); const [width, setWidth] = useState(320), [textWidth, setTextWidth] = useState(0), [visible, setVisible] = useState(true); const progress = useRef(new Animated.Value(0)).current; const message = config.messages[config.activeMessageIndex] || '-'; useEffect(() => { setVisible(true); if (config.displayMode !== 'blink') return; const id = setInterval(() => setVisible(v => !v), BLINK_INTERVAL_MS); return () => clearInterval(id); }, [config.displayMode, message, config.fontSize, config.orientation]); useEffect(() => { progress.stopAnimation(); progress.setValue(0); if (!loaded || !textWidth || config.displayMode !== 'ticker') return; const a = Animated.loop(Animated.timing(progress, { toValue: 1, duration: Math.max(1000, ((width + textWidth) / tickerPixelsPerSecond(config.tickerSpeed)) * 1000), useNativeDriver: true })); a.start(); return () => a.stop(); }, [loaded, textWidth, width, message, config.fontSize, config.tickerSpeed, config.orientation, config.displayMode, progress]); const x = progress.interpolate({ inputRange: [0, 1], outputRange: [width, -textWidth] }); return <View style={styles.frame}><Text style={styles.connector}>{config.orientation === 'plugFacingRight' ? 'USB-C →' : '← USB-C'}</Text><View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={[styles.screen, { backgroundColor: themeColors[config.theme] }]}>{loaded && config.displayMode === 'ticker' && <Animated.Text numberOfLines={1} onLayout={e => setTextWidth(e.nativeEvent.layout.width)} style={[styles.message, { fontSize: config.fontSize, transform: [{ translateX: x }] }]}>{message}</Animated.Text>}{loaded && config.displayMode === 'blink' && visible && <Text style={[styles.message, styles.blink, { fontSize: config.fontSize }]}>{message}</Text>}<View pointerEvents="none" style={[styles.dim, { opacity: (100 - config.brightness) / 100 }]} /></View></View>; }
+const styles = StyleSheet.create({ frame: { width: '100%', maxWidth: 640, alignSelf: 'center', borderRadius: 14, padding: 8, backgroundColor: '#1f2937' }, connector: { alignSelf: 'flex-end', padding: 2, backgroundColor: '#d1d5db' }, screen: { aspectRatio: DEVICE_SCREEN_WIDTH / DEVICE_SCREEN_HEIGHT, overflow: 'hidden', justifyContent: 'center' }, message: { position: 'absolute', color: '#000', fontFamily: 'PressStart2P', includeFontPadding: false }, blink: { left: 8, right: 8, textAlign: 'center', lineHeight: 42 }, dim: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000' } });

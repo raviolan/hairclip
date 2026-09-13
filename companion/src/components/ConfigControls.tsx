@@ -1,37 +1,4 @@
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-
-import { MAX_MESSAGE_LENGTH, themeIds, type DeviceConfig } from '../device/config';
-
-export function ConfigControls({ config, onChange }: { config: DeviceConfig; onChange: (change: Partial<DeviceConfig>) => void }) {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.label}>Message</Text>
-      <TextInput
-        accessibilityLabel="Message"
-        maxLength={MAX_MESSAGE_LENGTH}
-        multiline
-        onChangeText={(message) => onChange({ message })}
-        style={styles.input}
-        value={config.message}
-      />
-      <Text style={styles.label}>Theme</Text>
-      <View style={styles.themes}>
-        {themeIds.map((theme) => (
-          <Pressable key={theme} onPress={() => onChange({ theme })} style={[styles.theme, config.theme === theme && styles.themeSelected]}>
-            <Text>{theme}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={styles.label}>Brightness: {config.brightness}%</Text>
-      <View style={styles.brightness}>
-        <Pressable accessibilityLabel="Decrease brightness" onPress={() => onChange({ brightness: Math.max(10, config.brightness - 10) })} style={styles.step}><Text>−</Text></Pressable>
-        <View style={styles.meter}><View style={[styles.fill, { width: `${config.brightness}%` }]} /></View>
-        <Pressable accessibilityLabel="Increase brightness" onPress={() => onChange({ brightness: Math.min(100, config.brightness + 10) })} style={styles.step}><Text>+</Text></Pressable>
-      </View>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: { gap: 9 }, label: { fontSize: 16, fontWeight: '600', color: '#111827' }, input: { minHeight: 76, borderWidth: 1, borderColor: '#9ca3af', borderRadius: 8, padding: 10, backgroundColor: '#fff', textAlignVertical: 'top' }, themes: { flexDirection: 'row', gap: 8 }, theme: { borderWidth: 1, borderColor: '#9ca3af', borderRadius: 7, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#fff' }, themeSelected: { backgroundColor: '#bfdbfe', borderColor: '#2563eb' }, brightness: { flexDirection: 'row', alignItems: 'center', gap: 12 }, step: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#e5e7eb' }, meter: { height: 12, flex: 1, overflow: 'hidden', borderRadius: 6, backgroundColor: '#d1d5db' }, fill: { height: '100%', backgroundColor: '#2563eb' },
-});
+import Slider from '@react-native-community/slider'; import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'; import { fontSizes, MAX_MESSAGE_LENGTH, MAX_MESSAGES, themeColors, themeIds, type DeviceConfig, type ThemeId } from '../device/config';
+const B = ({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) => <Pressable disabled={disabled} onPress={onPress} style={[s.button, disabled && s.disabled]}><Text>{label}</Text></Pressable>;
+export function ConfigControls({ config, onChange }: { config: DeviceConfig; onChange: (x: Partial<DeviceConfig>) => void }) { const setMessages = (messages: string[], activeMessageIndex = config.activeMessageIndex) => onChange({ messages, activeMessageIndex }); const moveMessage = (from: number, to: number) => { const n = [...config.messages]; [n[from], n[to]] = [n[to], n[from]]; setMessages(n, config.activeMessageIndex === from ? to : config.activeMessageIndex === to ? from : config.activeMessageIndex); }; const toggleQuick = (t: ThemeId) => { const i = config.quickThemeRotation.indexOf(t); if (i >= 0) { if (config.quickThemeRotation.length > 1) onChange({ quickThemeRotation: config.quickThemeRotation.filter(x => x !== t) }); } else if (config.quickThemeRotation.length < 3) onChange({ quickThemeRotation: [...config.quickThemeRotation, t] }); }; const fi = fontSizes.indexOf(config.fontSize); return <View style={s.container}><Text style={s.section}>Content</Text><Text>Saved messages</Text>{config.messages.map((m, i) => <View key={i} style={s.row}><B label={i === config.activeMessageIndex ? '●' : '○'} onPress={() => onChange({ activeMessageIndex: i })} /><TextInput value={m} maxLength={MAX_MESSAGE_LENGTH} onChangeText={v => { const n = [...config.messages]; n[i] = v; setMessages(n); }} style={s.input} /><B label="↑" disabled={!i} onPress={() => moveMessage(i, i - 1)} /><B label="↓" disabled={i === config.messages.length - 1} onPress={() => moveMessage(i, i + 1)} /><B label="×" disabled={config.messages.length === 1} onPress={() => { const n = config.messages.filter((_, j) => j !== i); setMessages(n, Math.min(config.activeMessageIndex, n.length - 1)); }} /></View>)}<B label="Add message" disabled={config.messages.length >= MAX_MESSAGES} onPress={() => setMessages([...config.messages, 'New message'], config.messages.length)} /><Text>Display mode</Text><View style={s.row}><B label="Ticker" onPress={() => onChange({ displayMode: 'ticker' })} /><B label="Blink" onPress={() => onChange({ displayMode: 'blink' })} /></View><Text>Font size</Text><View style={s.row}><B label="−" disabled={!fi} onPress={() => onChange({ fontSize: fontSizes[fi - 1] })} /><Text>{config.fontSize} pt</Text><B label="+" disabled={fi === fontSizes.length - 1} onPress={() => onChange({ fontSize: fontSizes[fi + 1] })} /></View>{config.displayMode === 'ticker' && <><Text>Ticker speed: {config.tickerSpeed}</Text><Slider minimumValue={0} maximumValue={100} step={1} value={config.tickerSpeed} onValueChange={tickerSpeed => onChange({ tickerSpeed })} /></>}<Text>Selected theme</Text>{themeIds.map(t => <Pressable key={t} onPress={() => onChange({ theme: t })} style={[s.theme, { backgroundColor: themeColors[t] }, config.theme === t && s.selected]}><Text>{t}</Text></Pressable>)}<Text>Quick rotation (tap to add/remove; ordered)</Text>{config.quickThemeRotation.map((t, i) => <View key={t} style={s.row}><Text>{i + 1}. {t}</Text><B label="↑" disabled={!i} onPress={() => { const n = [...config.quickThemeRotation]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onChange({ quickThemeRotation: n }); }} /><B label="↓" disabled={i === config.quickThemeRotation.length - 1} onPress={() => { const n = [...config.quickThemeRotation]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; onChange({ quickThemeRotation: n }); }} /></View>)}{themeIds.map(t => <Pressable key={t} onPress={() => toggleQuick(t)} style={[s.theme, { backgroundColor: themeColors[t] }, config.quickThemeRotation.includes(t) && s.selected]}><Text>{t}</Text></Pressable>)}<Text style={s.section}>Settings</Text><Text>Brightness: {config.brightness}%</Text><View style={s.row}><B label="−" onPress={() => onChange({ brightness: Math.max(10, config.brightness - 10) })} /><B label="+" onPress={() => onChange({ brightness: Math.min(100, config.brightness + 10) })} /></View><Text>Orientation</Text><View style={s.row}><B label="plug facing right" onPress={() => onChange({ orientation: 'plugFacingRight' })} /><B label="plug facing left" onPress={() => onChange({ orientation: 'plugFacingLeft' })} /></View></View>; }
+const s = StyleSheet.create({ container: { gap: 8 }, section: { fontSize: 21, fontWeight: '700', marginTop: 12 }, row: { flexDirection: 'row', alignItems: 'center', gap: 5 }, input: { flex: 1, borderWidth: 1, borderColor: '#9ca3af', borderRadius: 6, padding: 7, backgroundColor: '#fff' }, button: { padding: 7, borderRadius: 6, backgroundColor: '#e5e7eb' }, disabled: { opacity: .35 }, theme: { padding: 8, borderRadius: 6, borderWidth: 1, borderColor: '#6b7280' }, selected: { borderWidth: 3, borderColor: '#111827' } });

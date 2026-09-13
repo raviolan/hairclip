@@ -33,14 +33,15 @@ pio run -t upload
 pio device monitor -b 115200
 ```
 
-After flashing, the display powers on in landscape at 320 × 170. The diagnostic
-screen shows the required labels, both button states/counts, and brightness.
-Button 1 decreases brightness and increments its count; Button 2 increases it
-and increments its count. Each press produces a serial diagnostic, while startup
-serial output confirms display initialization and configured dimensions.
+After flashing, the display shows a selected-color, full-screen Hairclip ticker:
+large black Press Start 2P text moves continuously right-to-left (or blinks in
+blink mode). Logical Button 1 advances the active saved message; Button 2 cycles
+the configured quick-theme rotation. With the plug facing right, physical top is
+logical Button 1; the mapping reverses with the plug facing left. Startup and
+button presses remain visible in the serial monitor.
 
 Hardware pin references are the official [LILYGO T-Display-S3 pin map](https://github.com/Xinyuan-LilyGO/T-Display-S3/blob/main/examples/tft/pin_config.h) and [current LovyanGFX wrapper](https://github.com/Xinyuan-LilyGO/LilyGo-display-library/blob/main/src/LilyGo_T_Display_S3.h): ST7789V over the 8-bit I8080 bus (not SPI), GPIO15 power enable, GPIO38 PWM backlight, and active-low pull-up buttons on GPIO0/GPIO14.
 
 ## Deferred intentionally
 
-The project does not yet implement display drawing, physical button behavior, BLE, Wi-Fi, provisioning, cloud/accounts, OTA, asset transfer, or networking. The existing boundaries leave room for those additions without tying configuration to a transport.
+The project does not yet implement device communication, BLE, Wi-Fi, provisioning, cloud/accounts, OTA, asset transfer, or networking. The existing boundaries leave room for those additions without tying configuration to a transport.

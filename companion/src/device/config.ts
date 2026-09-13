@@ -1,34 +1,13 @@
-export type ThemeId = string;
-
-export interface DeviceConfig {
-  message: string;
-  theme: ThemeId;
-  brightness: number;
-}
-
-export const MAX_MESSAGE_LENGTH = 80;
-export const MIN_BRIGHTNESS = 10;
-export const MAX_BRIGHTNESS = 100;
-
-export const defaultDeviceConfig: DeviceConfig = {
-  message: 'Hello from Hairclip',
-  theme: 'ocean',
-  brightness: 80,
-};
-
-export const themeIds = ['ocean', 'sunset', 'mono'] as const;
-
-export function isDeviceConfig(value: unknown): value is DeviceConfig {
-  if (typeof value !== 'object' || value === null) return false;
-  const config = value as Record<string, unknown>;
-  return (
-    typeof config.message === 'string' &&
-    config.message.length <= MAX_MESSAGE_LENGTH &&
-    typeof config.theme === 'string' &&
-    config.theme.length > 0 &&
-    typeof config.brightness === 'number' &&
-    Number.isInteger(config.brightness) &&
-    config.brightness >= MIN_BRIGHTNESS &&
-    config.brightness <= MAX_BRIGHTNESS
-  );
-}
+export const themeIds = ['GASLIGHT', 'BADDIE', 'BEST FRIENDS 4EVER', 'CASH$FLOW', 'BOOBZ', 'IDK IT WAS JUST CUTE'] as const;
+export type ThemeId = (typeof themeIds)[number]; export type Orientation = 'plugFacingRight' | 'plugFacingLeft'; export type DisplayMode = 'ticker' | 'blink';
+export const fontSizes = [20, 30, 40] as const; export type FontSize = (typeof fontSizes)[number];
+export const MAX_MESSAGE_LENGTH = 80, MAX_MESSAGES = 8, MIN_BRIGHTNESS = 10, MAX_BRIGHTNESS = 100, MIN_TICKER_PIXELS_PER_SECOND = 18, MAX_TICKER_PIXELS_PER_SECOND = 66, BLINK_INTERVAL_MS = 600;
+export interface DeviceConfig { messages: string[]; activeMessageIndex: number; theme: ThemeId; quickThemeRotation: ThemeId[]; brightness: number; orientation: Orientation; displayMode: DisplayMode; tickerSpeed: number; fontSize: FontSize; }
+export const themeColors: Record<ThemeId, string> = { GASLIGHT: '#DECE11', BADDIE: '#B4DD13', 'BEST FRIENDS 4EVER': '#BFF4E0', CASH$FLOW: '#BA66ED', BOOBZ: '#B00B50', 'IDK IT WAS JUST CUTE': '#39D4FC' };
+export const defaultDeviceConfig: DeviceConfig = { messages: ['Hello from Hairclip'], activeMessageIndex: 0, theme: 'GASLIGHT', quickThemeRotation: ['GASLIGHT', 'BADDIE', 'BEST FRIENDS 4EVER'], brightness: 80, orientation: 'plugFacingRight', displayMode: 'ticker', tickerSpeed: 50, fontSize: 30 };
+const validTheme = (v: unknown): v is ThemeId => themeIds.includes(v as ThemeId);
+const validMessages = (v: unknown): v is string[] => Array.isArray(v) && v.length >= 1 && v.length <= MAX_MESSAGES && v.every((x) => typeof x === 'string' && x.length <= MAX_MESSAGE_LENGTH);
+const validQuickThemes = (v: unknown): v is ThemeId[] => Array.isArray(v) && v.length >= 1 && v.length <= 3 && v.every(validTheme) && new Set(v).size === v.length;
+export const tickerPixelsPerSecond = (speed: number) => MIN_TICKER_PIXELS_PER_SECOND + ((MAX_TICKER_PIXELS_PER_SECOND - MIN_TICKER_PIXELS_PER_SECOND) * speed) / 100;
+export function isDeviceConfig(v: unknown): v is DeviceConfig { const c = v as Partial<DeviceConfig>; return !!c && validMessages(c.messages) && Number.isInteger(c.activeMessageIndex) && c.activeMessageIndex! >= 0 && c.activeMessageIndex! < c.messages!.length && validTheme(c.theme) && validQuickThemes(c.quickThemeRotation) && Number.isInteger(c.brightness) && c.brightness! >= MIN_BRIGHTNESS && c.brightness! <= MAX_BRIGHTNESS && (c.orientation === 'plugFacingRight' || c.orientation === 'plugFacingLeft') && (c.displayMode === 'ticker' || c.displayMode === 'blink') && Number.isInteger(c.tickerSpeed) && c.tickerSpeed! >= 0 && c.tickerSpeed! <= 100 && fontSizes.includes(c.fontSize as FontSize); }
+export function coerceDeviceConfig(v: unknown): DeviceConfig { const o = v as Record<string, unknown> | null; const messages = validMessages(o?.messages) ? o!.messages : (typeof o?.message === 'string' && o.message.length <= MAX_MESSAGE_LENGTH ? [o.message] : defaultDeviceConfig.messages); return { messages, activeMessageIndex: Number.isInteger(o?.activeMessageIndex) && (o!.activeMessageIndex as number) >= 0 && (o!.activeMessageIndex as number) < messages.length ? o!.activeMessageIndex as number : 0, theme: validTheme(o?.theme) ? o!.theme : defaultDeviceConfig.theme, quickThemeRotation: validQuickThemes(o?.quickThemeRotation) ? o!.quickThemeRotation : defaultDeviceConfig.quickThemeRotation, brightness: Number.isInteger(o?.brightness) && (o!.brightness as number) >= MIN_BRIGHTNESS && (o!.brightness as number) <= MAX_BRIGHTNESS ? o!.brightness as number : defaultDeviceConfig.brightness, orientation: o?.orientation === 'plugFacingLeft' ? 'plugFacingLeft' : 'plugFacingRight', displayMode: o?.displayMode === 'blink' ? 'blink' : 'ticker', tickerSpeed: Number.isInteger(o?.tickerSpeed) && (o!.tickerSpeed as number) >= 0 && (o!.tickerSpeed as number) <= 100 ? o!.tickerSpeed as number : defaultDeviceConfig.tickerSpeed, fontSize: fontSizes.includes(o?.fontSize as FontSize) ? o!.fontSize as FontSize : defaultDeviceConfig.fontSize }; }

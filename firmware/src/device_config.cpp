@@ -3,15 +3,42 @@
 namespace device {
 
 DeviceConfig defaultConfig() {
-  return {"Hello from Hairclip", "GASLIGHT", 80, Orientation::PlugFacingRight};
+  DeviceConfig config{};
+  config.messages[0] = "Hello from Hairclip";
+  config.messageCount = 1;
+  config.activeMessageIndex = 0;
+  config.theme = "GASLIGHT";
+  config.quickThemeRotation[0] = "GASLIGHT";
+  config.quickThemeRotation[1] = "BADDIE";
+  config.quickThemeRotation[2] = "BEST FRIENDS 4EVER";
+  config.quickThemeCount = 3;
+  config.brightness = 80;
+  config.orientation = Orientation::PlugFacingRight;
+  config.displayMode = DisplayMode::Ticker;
+  config.fontSize = FontSize::Pt30;
+  config.tickerSpeed = 50;
+  return config;
 }
 
 bool isValid(const DeviceConfig &config) {
-  return config.message.length() <= kMaxMessageLength && isValidTheme(config.theme) &&
+  if (config.messageCount == 0 || config.messageCount > kMaxMessages ||
+      config.activeMessageIndex >= config.messageCount || config.quickThemeCount == 0 ||
+      config.quickThemeCount > kMaxQuickThemes || !isValidTheme(config.theme) ||
+      config.tickerSpeed > 100 ||
+      (config.displayMode != DisplayMode::Ticker && config.displayMode != DisplayMode::Blink) ||
+      (config.fontSize != FontSize::Pt20 && config.fontSize != FontSize::Pt30 && config.fontSize != FontSize::Pt40)) return false;
+  for (uint8_t i = 0; i < config.messageCount; ++i) if (config.messages[i].length() > kMaxMessageLength) return false;
+  for (uint8_t i = 0; i < config.quickThemeCount; ++i) {
+    if (!isValidTheme(config.quickThemeRotation[i])) return false;
+    for (uint8_t j = 0; j < i; ++j) if (config.quickThemeRotation[i] == config.quickThemeRotation[j]) return false;
+  }
+  return
          config.brightness >= kMinimumBrightness && config.brightness <= kMaximumBrightness &&
          (config.orientation == Orientation::PlugFacingRight ||
           config.orientation == Orientation::PlugFacingLeft);
 }
+
+const String &activeMessage(const DeviceConfig &config) { return config.messages[config.activeMessageIndex]; }
 
 bool isValidTheme(const String &theme) {
   return theme == "GASLIGHT" || theme == "BADDIE" || theme == "BEST FRIENDS 4EVER" ||

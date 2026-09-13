@@ -1,23 +1,7 @@
 # Device configuration contract
 
-This document describes the conceptual configuration payload shared by the companion app and firmware. It is independent of transport: a future BLE, Wi-Fi, simulator, or provisioning path must carry the same configuration model.
+The transport-independent configuration shared by firmware and companion has these fields: `messages` (ordered list of 1–8 strings, each at most 80 characters), `activeMessageIndex` (a valid index into that list), `theme` (one of `GASLIGHT`, `BADDIE`, `BEST FRIENDS 4EVER`, `CASH$FLOW`, `BOOBZ`, `IDK IT WAS JUST CUTE`), `quickThemeRotation` (an ordered, unique subset of 1–3 of those themes), `brightness` (integer 10–100), `orientation` (`plugFacingRight` or `plugFacingLeft`), `displayMode` (`ticker` or `blink`), `tickerSpeed` (integer 0–100), and `fontSize` (`20`, `30`, or `40`).
 
-## Fields and defaults
+Defaults are `messages: ["Hello from Hairclip"]`, active index `0`, `GASLIGHT`, rotation `["GASLIGHT", "BADDIE", "BEST FRIENDS 4EVER"]`, brightness `80`, right-facing plug, ticker mode, speed `50`, and 30 pt. The active message is `messages[activeMessageIndex]`. Button 1 advances that index; Button 2 cycles the ordered quick-theme rotation.
 
-| Field | Type | Default | Constraints |
-| --- | --- | --- | --- |
-| `message` | string | `Hello from Hairclip` | Maximum 80 characters. Empty is allowed. |
-| `theme` | string identifier | `ocean` | Non-empty identifier. The current temporary identifiers are `ocean`, `sunset`, and `mono`. |
-| `brightness` | number | `80` | Integer from 10 through 100, inclusive. |
-
-Example payload:
-
-```json
-{
-  "message": "Hello from Hairclip",
-  "theme": "ocean",
-  "brightness": 80
-}
-```
-
-There is no protocol versioning, serialization framework, or generated schema yet. Each platform validates and maps this small conceptual model in its native code.
+Ticker moves right-to-left; normalized speed maps in renderers to 18–66 logical pixels/second. Blink is centered, alternates at a fixed 600 ms interval, and ignores ticker speed. Orientation keeps the user-relative top button as logical Button 1 while rotating the display. Theme backgrounds use black message text: `GASLIGHT #DECE11`, `BADDIE #B4DD13`, `BEST FRIENDS 4EVER #BFF4E0`, `CASH$FLOW #BA66ED`, `BOOBZ #B00B50`, and `IDK IT WAS JUST CUTE #39D4FC`. This model deliberately contains no transport, protocol, or network concerns.

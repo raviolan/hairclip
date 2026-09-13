@@ -32,6 +32,9 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   input::InputEvent logicalEvent(RawButton raw, bool pressed) const;
   void resetTicker(uint32_t nowMs);
   void drawTickerFrame();
+  void drawBlinkFrame();
+  const lgfx::GFXfont *messageFont() const;
+  uint16_t tickerPixelsPerSecond() const;
   uint32_t themeColor(const String &theme) const;
   static uint8_t brightnessToPwm(uint8_t percent);
 
@@ -44,6 +47,8 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   int32_t tickerX_ = 0;
   int32_t tickerTextWidth_ = 0;
   uint32_t lastFrameMs_ = 0;
+  uint32_t blinkChangedAtMs_ = 0;
+  bool blinkVisible_ = true;
   bool spriteReady_ = false;
   bool displayReady_ = false;
 };

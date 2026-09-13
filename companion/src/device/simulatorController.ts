@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
   defaultDeviceConfig,
+  coerceDeviceConfig,
   isDeviceConfig,
   type DeviceConfig,
 } from './config';
@@ -17,7 +18,7 @@ export class SimulatorController implements DeviceConfigController {
     try {
       const stored = await AsyncStorage.getItem(storageKey);
       const parsed: unknown = stored ? JSON.parse(stored) : null;
-      this.config = isDeviceConfig(parsed) ? parsed : defaultDeviceConfig;
+      this.config = coerceDeviceConfig(parsed);
     } catch {
       this.config = defaultDeviceConfig;
     }

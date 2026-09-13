@@ -5,20 +5,32 @@
 namespace device {
 
 constexpr size_t kMaxMessageLength = 80;
+constexpr uint8_t kMaxMessages = 8;
+constexpr uint8_t kMaxQuickThemes = 3;
 constexpr uint8_t kMinimumBrightness = 10;
 constexpr uint8_t kMaximumBrightness = 100;
 
 enum class Orientation : uint8_t { PlugFacingRight, PlugFacingLeft };
+enum class DisplayMode : uint8_t { Ticker, Blink };
+enum class FontSize : uint8_t { Pt20 = 20, Pt30 = 30, Pt40 = 40 };
 
 struct DeviceConfig {
-  String message;
+  String messages[kMaxMessages];
+  uint8_t messageCount;
+  uint8_t activeMessageIndex;
   String theme;
+  String quickThemeRotation[kMaxQuickThemes];
+  uint8_t quickThemeCount;
   uint8_t brightness;
   Orientation orientation;
+  DisplayMode displayMode;
+  FontSize fontSize;
+  uint8_t tickerSpeed;
 };
 
 DeviceConfig defaultConfig();
 bool isValid(const DeviceConfig &config);
 bool isValidTheme(const String &theme);
+const String &activeMessage(const DeviceConfig &config);
 
 }  // namespace device

@@ -2,17 +2,19 @@
 
 #include "device/config_store.h"
 #include "hardware/board_runtime.h"
+#include "communication/ble_config_service.h"
 
 namespace {
 device::ConfigStore configStore;
 hardware::BoardRuntime board;
-constexpr uint8_t kBrightnessStep = 10;
+communication::BleConfigService ble;
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
   Serial.println("HAIRCLIP firmware startup");
   board.begin();
+  ble.begin();
   board.render(configStore.current());
   Serial.printf("Initial brightness: %u%%\n", configStore.current().brightness);
 }
@@ -28,16 +30,16 @@ void loop() {
   device::DeviceConfig next = configStore.current();
   switch (event) {
     case input::InputEvent::Button1Pressed:
-      next.brightness = max<int>(device::kMinimumBrightness, next.brightness - kBrightnessStep);
+      next.activeMessageIndex = (next.activeMessageIndex + 1) % next.messageCount;
       configStore.update(next);
-      Serial.printf("Button 1 pressed: count=%lu brightness=%u%%\n",
-                    static_cast<unsigned long>(board.pressCount(event)), next.brightness);
+      Serial.printf("Button 1: message=%u\n", next.activeMessageIndex);
       break;
     case input::InputEvent::Button2Pressed:
-      next.brightness = min<int>(device::kMaximumBrightness, next.brightness + kBrightnessStep);
+      { uint8_t found = next.quickThemeCount;
+        for (uint8_t i = 0; i < next.quickThemeCount; ++i) if (next.quickThemeRotation[i] == next.theme) { found = i; break; }
+        next.theme = next.quickThemeRotation[(found + 1) % next.quickThemeCount]; }
       configStore.update(next);
-      Serial.printf("Button 2 pressed: count=%lu brightness=%u%%\n",
-                    static_cast<unsigned long>(board.pressCount(event)), next.brightness);
+      Serial.printf("Button 2: theme=%s\n", next.theme.c_str());
       break;
     case input::InputEvent::Button1Released:
     case input::InputEvent::Button2Released:
@@ -46,4 +48,5 @@ void loop() {
       return;
   }
   board.render(configStore.current());
+  ble.publish(configStore.current());
 }
