@@ -1,0 +1,6 @@
+.DS_Store
+.pio/
+companion/node_modules/
+companion/.expo/
+companion/dist/
+
