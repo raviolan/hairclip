@@ -7,32 +7,30 @@ export type ConnectionState = 'simulator' | 'searching' | 'connecting' | 'connec
 export class SessionController implements DeviceConfigController {
   private ble = new BleTransport();
   private listeners = new Set<ConfigListener>();
+  private deviceListeners = new Set<ConfigListener>();
   private stateListeners = new Set<(s: ConnectionState) => void>();
   private state: ConnectionState = 'simulator';
   private ready = false;
-  private timer?: ReturnType<typeof setTimeout>;
-  private latestConfig?: DeviceConfig;
 
   constructor(private local: DeviceConfigController) {}
   observe(listener: ConfigListener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+  observeDevice(listener: ConfigListener) { this.deviceListeners.add(listener); return () => this.deviceListeners.delete(listener); }
   observeConnection(listener: (s: ConnectionState) => void) { this.stateListeners.add(listener); listener(this.state); return () => this.stateListeners.delete(listener); }
-  private setState(s: ConnectionState) { this.state = s; this.stateListeners.forEach((listener) => listener(s)); }
+  private setState(state: ConnectionState) { this.state = state; this.stateListeners.forEach((listener) => listener(state)); }
+  private publishDevice(config: DeviceConfig) { this.deviceListeners.forEach((listener) => listener(config)); }
 
   async load() {
     const config = await this.local.load();
-    this.latestConfig = config;
-    this.local.observe((next) => { this.latestConfig = next; this.listeners.forEach((listener) => listener(next)); });
+    this.local.observe((next) => this.listeners.forEach((listener) => listener(next)));
     return config;
   }
 
-  async update(change: Partial<DeviceConfig>) {
-    await this.local.update(change);
-    if (!this.ready) return;
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      const snapshot = this.latestConfig;
-      if (snapshot) this.ble.send(snapshot).catch(() => { this.ready = false; this.setState('simulator'); });
-    }, 250);
+  // Local persistence and preview updates intentionally never write over BLE.
+  async update(change: Partial<DeviceConfig>) { await this.local.update(change); }
+
+  async save(config: DeviceConfig) {
+    if (!this.ready) throw new Error('Hairclip is not connected');
+    await this.ble.send(config);
   }
 
   async scan() { this.setState('searching'); try { const devices = await this.ble.scan(); this.setState('simulator'); return devices; } catch { this.setState('error'); return [] as HairclipDevice[]; } }
@@ -40,15 +38,15 @@ export class SessionController implements DeviceConfigController {
   async connect(device: HairclipDevice): Promise<boolean> {
     this.setState('connecting'); this.ready = false; let initializing = true;
     try {
-      const initial = await this.ble.connect(device, async (received) => {
+      const initial = await this.ble.connect(device, (received) => {
         if (!isDeviceConfig(received)) return;
-        await this.local.update(coerceDeviceConfig(received));
+        const config = coerceDeviceConfig(received);
+        this.publishDevice(config);
         if (!initializing) console.log('Hairclip device state updated');
       });
       if (!isDeviceConfig(initial)) throw new Error('Invalid initial state');
-      const config = coerceDeviceConfig(initial);
-      await this.local.update(config); this.latestConfig = config;
       initializing = false; this.ready = true;
+      this.publishDevice(coerceDeviceConfig(initial));
       console.log('Hairclip initial sync succeeded'); this.setState('connected'); return true;
     } catch (error) {
       initializing = false; this.ready = false; await this.ble.disconnect();
@@ -56,5 +54,5 @@ export class SessionController implements DeviceConfigController {
     }
   }
 
-  async disconnect() { this.ready = false; clearTimeout(this.timer); await this.ble.disconnect(); this.setState('simulator'); }
+  async disconnect() { this.ready = false; await this.ble.disconnect(); this.setState('simulator'); }
 }

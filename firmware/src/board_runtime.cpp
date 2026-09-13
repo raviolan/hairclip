@@ -3,6 +3,8 @@
 #include "fonts/press_start_2p_30.h"
 #include "fonts/press_start_2p_20.h"
 #include "fonts/press_start_2p_40.h"
+#include "fonts/press_start_2p_50.h"
+#include "fonts/press_start_2p_60.h"
 #include "hardware/board_runtime.h"
 
 namespace {
@@ -136,17 +138,30 @@ void BoardRuntime::drawBlinkFrame() {
   if (blinkVisible_) {
     const String message = device::activeMessage(config_).isEmpty() ? String(kEmptyMessage) : device::activeMessage(config_);
     sprite_.setFont(messageFont()); sprite_.setTextColor(TFT_BLACK, color); sprite_.setTextDatum(lgfx::middle_center);
-    // LovyanGFX clips safely; split long content into compact, display-bounded lines.
+    // Keep words intact. A word too wide for the display stays whole and the
+    // sprite clips it, matching the companion preview rather than splitting it.
     const uint16_t lineHeight = sprite_.fontHeight();
-    const uint8_t maxLines = max<uint8_t>(1, kDisplayHeight / lineHeight);
-    String line; uint8_t lineNumber = 0; int32_t y = (kDisplayHeight - min<uint16_t>(maxLines, 3) * lineHeight) / 2 + lineHeight / 2;
-    for (size_t i = 0; i <= message.length() && lineNumber < maxLines; ++i) {
-      const char ch = i < message.length() ? message[i] : ' ';
-      const String candidate = line + ch;
-      if ((i == message.length() || sprite_.textWidth(candidate) > kDisplayWidth) && !line.isEmpty()) {
-        sprite_.drawString(line, kDisplayWidth / 2, y + lineNumber * lineHeight); lineNumber++; line = (ch == ' ' ? "" : String(ch));
+    const uint8_t maxLines = min<uint8_t>(8, max<uint8_t>(1, kDisplayHeight / lineHeight));
+    String lines[8]; String line; String word; uint8_t lineCount = 0;
+    const auto appendWord = [&]() {
+      if (word.isEmpty()) return;
+      if (lineCount >= maxLines) { word = ""; return; }
+      const String candidate = line.isEmpty() ? word : line + " " + word;
+      if (!line.isEmpty() && sprite_.textWidth(candidate) > kDisplayWidth) {
+        lines[lineCount++] = line;
+        line = word;  // A too-wide word remains intact and is clipped by the sprite.
       } else line = candidate;
+      word = "";
+    };
+    for (size_t i = 0; i <= message.length(); ++i) {
+      const char ch = i < message.length() ? message[i] : ' ';
+      if (ch == ' ' || ch == '\n' || ch == '\t') appendWord();
+      else word += ch;
     }
+    if (!line.isEmpty() && lineCount < maxLines) lines[lineCount++] = line;
+    const int32_t y = (kDisplayHeight - lineCount * lineHeight) / 2 + lineHeight / 2;
+    for (uint8_t lineNumber = 0; lineNumber < lineCount; ++lineNumber)
+      sprite_.drawString(lines[lineNumber], kDisplayWidth / 2, y + lineNumber * lineHeight);
   }
   sprite_.pushSprite(0, 0);
 }
@@ -155,6 +170,8 @@ const lgfx::GFXfont *BoardRuntime::messageFont() const {
   const device::FontSize fontSize = config_.displayMode == device::DisplayMode::Ticker ? config_.swipeFontSize : config_.flashFontSize;
   if (fontSize == device::FontSize::Pt20) return &hairclip::fonts::PressStart2P20;
   if (fontSize == device::FontSize::Pt40) return &hairclip::fonts::PressStart2P40;
+  if (fontSize == device::FontSize::Pt50) return &hairclip::fonts::PressStart2P50;
+  if (fontSize == device::FontSize::Pt60) return &hairclip::fonts::PressStart2P60;
   return &hairclip::fonts::PressStart2P30;
 }
 

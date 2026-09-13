@@ -12,7 +12,7 @@ constexpr uint8_t kMaximumBrightness = 100;
 
 enum class Orientation : uint8_t { PlugFacingRight, PlugFacingLeft };
 enum class DisplayMode : uint8_t { Ticker, Blink };
-enum class FontSize : uint8_t { Pt20 = 20, Pt30 = 30, Pt40 = 40 };
+enum class FontSize : uint8_t { Pt20 = 20, Pt30 = 30, Pt40 = 40, Pt50 = 50, Pt60 = 60 };
 
 struct DeviceConfig {
   String messages[kMaxMessages];

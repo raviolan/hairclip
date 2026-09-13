@@ -71,7 +71,7 @@ export function ConfigControls({ config, onChange }: { config: DeviceConfig; onC
     <Text>Font size</Text>
     <View style={s.row}><B label="−" disabled={!fontIndex} onPress={() => setFontSize(fontSizes[fontIndex - 1])} /><Text>{fontSize} pt</Text><B label="+" disabled={fontIndex === fontSizes.length - 1} onPress={() => setFontSize(fontSizes[fontIndex + 1])} /></View>
     {config.displayMode === 'ticker'
-      ? <><Text>Swipe speed: {config.tickerSpeed}</Text><Slider minimumValue={0} maximumValue={100} step={1} value={config.tickerSpeed} onValueChange={(tickerSpeed) => onChange({ tickerSpeed })} /></>
+      ? <><Text>Swipe speed: {config.tickerSpeed}</Text><Slider minimumValue={0} maximumValue={200} step={1} value={config.tickerSpeed} onValueChange={(tickerSpeed) => onChange({ tickerSpeed })} /></>
       : <><Text>Flash speed: {config.flashSpeed}</Text><Slider minimumValue={0} maximumValue={100} step={1} value={config.flashSpeed} onValueChange={(flashSpeed) => onChange({ flashSpeed })} /></>}
 
     <Text style={s.section}>Colors</Text>

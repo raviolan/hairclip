@@ -9,7 +9,7 @@ from PIL import ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "assets/fonts/PressStart2P-Regular.ttf"
-SIZES = (20, 30, 40)
+SIZES = (20, 30, 40, 50, 60)
 FIRST, LAST = 0x20, 0x7E
 
 def generate(size: int) -> None:
