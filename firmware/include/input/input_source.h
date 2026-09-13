@@ -10,6 +10,7 @@ enum class InputEvent {
   Button1Released,
   Button2Pressed,
   Button2Released,
+  Button2LongPressed,
 };
 
 class InputSource {

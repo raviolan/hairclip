@@ -16,6 +16,7 @@ constexpr uint8_t kButtonActiveLevel = LOW;
 constexpr uint16_t kDisplayWidth = hardware::TDisplayS3Display::kLandscapeWidth;
 constexpr uint16_t kDisplayHeight = hardware::TDisplayS3Display::kLandscapeHeight;
 constexpr uint32_t kDebounceMs = 30;
+constexpr uint32_t kButton2LongPressMs = 800;
 constexpr uint32_t kFrameIntervalMs = 33;
 constexpr uint16_t kSwipeMinPixelsPerSecond = 18;
 constexpr uint16_t kSwipeMaxPixelsPerSecond = 180;
@@ -35,9 +36,9 @@ void BoardRuntime::begin() {
   pinMode(kUpperButtonGpio, INPUT_PULLUP);
   const uint32_t now = millis();
   lowerButton_ = {RawButton::LowerGpio0, kLowerButtonGpio, digitalRead(kLowerButtonGpio) == kButtonActiveLevel,
-              digitalRead(kLowerButtonGpio) == kButtonActiveLevel, now, 0};
+              digitalRead(kLowerButtonGpio) == kButtonActiveLevel, now, now, 0, false};
   upperButton_ = {RawButton::UpperGpio14, kUpperButtonGpio, digitalRead(kUpperButtonGpio) == kButtonActiveLevel,
-              digitalRead(kUpperButtonGpio) == kButtonActiveLevel, now, 0};
+              digitalRead(kUpperButtonGpio) == kButtonActiveLevel, now, now, 0, false};
   displayReady_ = display_.beginLandscape(255);
   if (!displayReady_) { Serial.println("Display initialization failed"); return; }
   Serial.printf("Display initialized: %u x %u\n", display_.width(), display_.height());
@@ -72,16 +73,34 @@ void BoardRuntime::render(const device::DeviceConfig &config) {
   const bool layoutChanged = orientationChanged || device::activeMessage(config) != device::activeMessage(config_) ||
       nextFont != previousFont || config.displayMode != config_.displayMode ||
       (config.displayMode == device::DisplayMode::Ticker && config.tickerSpeed != config_.tickerSpeed) ||
-      (config.displayMode == device::DisplayMode::Blink && config.flashSpeed != config_.flashSpeed);
+      (config.displayMode == device::DisplayMode::Blink && (config.flashSpeed != config_.flashSpeed ||
+          config.flashType != config_.flashType || config.flashColorA != config_.flashColorA ||
+          config.flashColorB != config_.flashColorB)) ||
+      config.contentMode != config_.contentMode || config.activeVisualTheme != config_.activeVisualTheme;
   config_ = config;
   display_.setBrightness(brightnessToPwm(config_.brightness));
   if (orientationChanged) display_.setRotation(config_.orientation == device::Orientation::PlugFacingRight ? 1 : 3);
-  if (layoutChanged) resetTicker(millis());
-  drawTickerFrame();
+  if (layoutChanged) {
+    if (config_.contentMode == device::ContentMode::VisualTheme) resetVisualTheme(millis());
+    else resetTicker(millis());
+  }
+  if (config_.contentMode == device::ContentMode::VisualTheme) drawVisualThemeFrame();
+  else drawTickerFrame();
 }
 
 void BoardRuntime::tick(uint32_t nowMs) {
-  if (!displayReady_ || !spriteReady_ || nowMs - lastFrameMs_ < kFrameIntervalMs) return;
+  if (!displayReady_ || !spriteReady_) return;
+  if (config_.contentMode == device::ContentMode::VisualTheme) {
+    const visual_themes::Asset *asset = visualThemeAsset();
+    if (!asset) return;
+    const uint16_t delay = pgm_read_word(&asset->delaysMs[visualFrameIndex_]);
+    if (nowMs - visualFrameChangedAtMs_ < delay) return;
+    visualFrameChangedAtMs_ = nowMs;
+    visualFrameIndex_ = static_cast<uint16_t>((visualFrameIndex_ + 1) % asset->frameCount);
+    drawVisualThemeFrame();
+    return;
+  }
+  if (nowMs - lastFrameMs_ < kFrameIntervalMs) return;
   const uint32_t elapsed = nowMs - lastFrameMs_;
   lastFrameMs_ = nowMs;
   if (config_.displayMode == device::DisplayMode::Blink) {
@@ -98,9 +117,16 @@ void BoardRuntime::pollButton(Button &button) {
   const bool rawPressed = digitalRead(button.pin) == kButtonActiveLevel;
   const uint32_t now = millis();
   if (rawPressed != button.rawPressed) { button.rawPressed = rawPressed; button.changedAtMs = now; }
-  if (button.rawPressed == button.stablePressed || now - button.changedAtMs < kDebounceMs) return;
+  if (button.rawPressed == button.stablePressed) {
+    if (button.stablePressed && !button.longPressSent && now - button.pressedAtMs >= kButton2LongPressMs && logicalEvent(button.raw, true) == input::InputEvent::Button2Pressed) {
+      button.longPressSent = true;
+      pendingEvent_ = input::InputEvent::Button2LongPressed;
+    }
+    return;
+  }
+  if (now - button.changedAtMs < kDebounceMs) return;
   button.stablePressed = button.rawPressed;
-  if (button.stablePressed) ++button.pressCount;
+  if (button.stablePressed) { ++button.pressCount; button.pressedAtMs = now; button.longPressSent = false; }
   pendingEvent_ = logicalEvent(button.raw, button.stablePressed);
 }
 
@@ -122,9 +148,19 @@ void BoardRuntime::resetTicker(uint32_t nowMs) {
   lastFrameMs_ = nowMs;
 }
 
+void BoardRuntime::resetVisualTheme(uint32_t nowMs) {
+  visualFrameIndex_ = 0;
+  visualFrameChangedAtMs_ = nowMs;
+  Serial.printf("Visual theme activated: %s\n", config_.activeVisualTheme.c_str());
+}
+
 void BoardRuntime::drawTickerFrame() {
   if (!spriteReady_) return;
-  if (config_.displayMode == device::DisplayMode::Blink) { drawBlinkFrame(); return; }
+  if (config_.displayMode == device::DisplayMode::Blink) {
+    if (config_.flashType == device::FlashType::Color) drawColorFlashFrame();
+    else drawBlinkFrame();
+    return;
+  }
   const String message = device::activeMessage(config_).isEmpty() ? String(kEmptyMessage) : device::activeMessage(config_);
   const uint32_t color = themeColor(config_.theme);
   sprite_.fillScreen(color);
@@ -166,6 +202,39 @@ void BoardRuntime::drawBlinkFrame() {
     for (uint8_t lineNumber = 0; lineNumber < lineCount; ++lineNumber)
       sprite_.drawString(lines[lineNumber], kDisplayWidth / 2, y + lineNumber * lineHeight);
   }
+  sprite_.pushSprite(0, 0);
+}
+
+const visual_themes::Asset *BoardRuntime::visualThemeAsset() const {
+  for (uint8_t i = 0; i < visual_themes::kAssetCount; ++i)
+    if (config_.activeVisualTheme == visual_themes::kAssets[i].id) return &visual_themes::kAssets[i];
+  return nullptr;
+}
+
+void BoardRuntime::drawVisualThemeFrame() {
+  const visual_themes::Asset *asset = visualThemeAsset();
+  if (!asset) return;
+  constexpr uint16_t sourceWidth = 64;
+  constexpr uint16_t sourceHeight = 34;
+  constexpr uint16_t scale = 5;
+  const uint32_t frameOffset = static_cast<uint32_t>(visualFrameIndex_) * sourceWidth * sourceHeight;
+  uint16_t line[kDisplayWidth];
+  for (uint16_t y = 0; y < sourceHeight; ++y) {
+    for (uint16_t x = 0; x < sourceWidth; ++x) {
+      const uint8_t value = pgm_read_byte(asset->pixels + frameOffset + y * sourceWidth + x);
+      const uint16_t r = ((value >> 5) & 0x07) * 255 / 7;
+      const uint16_t g = ((value >> 2) & 0x07) * 255 / 7;
+      const uint16_t b = (value & 0x03) * 255 / 3;
+      const uint16_t color = static_cast<uint16_t>(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+      for (uint16_t sx = 0; sx < scale; ++sx) line[x * scale + sx] = color;
+    }
+    for (uint16_t sy = 0; sy < scale; ++sy) sprite_.pushImage(0, y * scale + sy, kDisplayWidth, 1, line);
+  }
+  sprite_.pushSprite(0, 0);
+}
+
+void BoardRuntime::drawColorFlashFrame() {
+  sprite_.fillScreen(themeColor(blinkVisible_ ? config_.flashColorA : config_.flashColorB));
   sprite_.pushSprite(0, 0);
 }
 

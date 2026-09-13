@@ -21,6 +21,7 @@ void setup() {
 }
 
 void loop() {
+  static bool button2LongHandled = false;
   board.tick(millis());
   board.poll();
   if (ble.process()) board.render(configStore.current());
@@ -28,25 +29,49 @@ void loop() {
   if (event == input::InputEvent::None) return;
 
   device::DeviceConfig next = configStore.current();
+  bool configurationChanged = false;
   switch (event) {
     case input::InputEvent::Button1Pressed:
-      next.activeMessageIndex = (next.activeMessageIndex + 1) % next.messageCount;
-      configStore.update(next);
-      Serial.printf("Button 1: message=%u\n", next.activeMessageIndex);
+      if (next.contentMode == device::ContentMode::Text) {
+        next.activeMessageIndex = (next.activeMessageIndex + 1) % next.messageCount;
+        configStore.update(next);
+        Serial.printf("Button 1: message=%u\n", next.activeMessageIndex);
+        configurationChanged = true;
+      }
       break;
     case input::InputEvent::Button2Pressed:
-      { uint8_t found = next.quickThemeCount;
-        for (uint8_t i = 0; i < next.quickThemeCount; ++i) if (next.quickThemeRotation[i] == next.theme) { found = i; break; }
-        next.theme = next.quickThemeRotation[(found + 1) % next.quickThemeCount]; }
+      break;
+    case input::InputEvent::Button2LongPressed:
+      next.contentMode = next.contentMode == device::ContentMode::Text ? device::ContentMode::VisualTheme : device::ContentMode::Text;
       configStore.update(next);
-      Serial.printf("Button 2: theme=%s\n", next.theme.c_str());
+      button2LongHandled = true;
+      Serial.printf("Button 2 long: contentMode=%s\n", next.contentMode == device::ContentMode::VisualTheme ? "visualTheme" : "text");
+      configurationChanged = true;
+      break;
+    case input::InputEvent::Button2Released:
+      if (button2LongHandled) { button2LongHandled = false; break; }
+      if (next.contentMode == device::ContentMode::Text) {
+        uint8_t found = next.quickThemeCount;
+        for (uint8_t i = 0; i < next.quickThemeCount; ++i) if (next.quickThemeRotation[i] == next.theme) { found = i; break; }
+        next.theme = next.quickThemeRotation[(found + 1) % next.quickThemeCount];
+        configStore.update(next);
+        Serial.printf("Button 2: theme=%s\n", next.theme.c_str());
+      } else {
+        uint8_t found = next.visualThemeCount;
+        for (uint8_t i = 0; i < next.visualThemeCount; ++i) if (next.visualThemeRotation[i] == next.activeVisualTheme) { found = i; break; }
+        next.activeVisualTheme = next.visualThemeRotation[(found + 1) % next.visualThemeCount];
+        configStore.update(next);
+        Serial.printf("Button 2: visualTheme=%s\n", next.activeVisualTheme.c_str());
+      }
+      configurationChanged = true;
       break;
     case input::InputEvent::Button1Released:
-    case input::InputEvent::Button2Released:
       break;
     case input::InputEvent::None:
       return;
   }
-  board.render(configStore.current());
-  ble.publish(configStore.current());
+  if (configurationChanged) {
+    board.render(configStore.current());
+    ble.publish(configStore.current());
+  }
 }

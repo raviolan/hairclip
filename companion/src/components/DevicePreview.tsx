@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { activeFontSize, flashIntervalMs, tickerPixelsPerSecond, type DeviceConfig, type ThemeId } from '../device/config';
+import { visualThemeAssets } from '../device/generated/visualThemeCatalog';
 
 export const DEVICE_SCREEN_WIDTH = 320, DEVICE_SCREEN_HEIGHT = 170;
 // Keep preview motion quantized like BoardRuntime::tick(), rather than smoothly
@@ -56,10 +57,10 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
   // Text changes deliberately do not participate in either animation lifecycle.
   useEffect(() => {
     setVisible(true);
-    if (config.displayMode !== 'blink') return;
+    if (config.contentMode !== 'text' || config.displayMode !== 'blink') return;
     const id = setInterval(() => setVisible((current) => !current), flashIntervalMs(config.flashSpeed));
     return () => clearInterval(id);
-  }, [config.displayMode, config.flashSpeed, fontSize]);
+  }, [config.contentMode, config.displayMode, config.flashSpeed, fontSize, config.flashType, config.flashColorA, config.flashColorB]);
 
   useEffect(() => {
     const reset = () => {
@@ -68,7 +69,7 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
       setTickerX(DEVICE_SCREEN_WIDTH);
     };
     reset();
-    if (!loaded || config.displayMode !== 'ticker') return;
+    if (!loaded || config.contentMode !== 'text' || config.displayMode !== 'ticker') return;
     const pixelsPerSecond = tickerPixelsPerSecond(config.tickerSpeed);
     const tick = () => {
       const now = Date.now();
@@ -84,23 +85,27 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
     const interval = setInterval(tick, PREVIEW_TICKER_CADENCE_MS);
     return () => clearInterval(interval);
   // Message text is intentionally excluded: typing must not restart the ticker.
-  }, [loaded, width, config.activeMessageIndex, config.displayMode, config.tickerSpeed, config.swipeFontSize, config.orientation]);
+  }, [loaded, width, config.contentMode, config.activeMessageIndex, config.displayMode, config.tickerSpeed, config.swipeFontSize, config.orientation]);
+  const screenColor = config.displayMode === 'blink' && config.flashType === 'color'
+    ? previewThemeColors[visible ? config.flashColorA : config.flashColorB]
+    : previewThemeColors[config.theme];
   return <View style={styles.frame}>
     <Text style={styles.connector}>{config.orientation === 'plugFacingRight' ? 'USB-C →' : '← USB-C'}</Text>
-    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={[styles.screen, { backgroundColor: previewThemeColors[config.theme] }]}>
-      {loaded && config.displayMode === 'ticker' && <><View pointerEvents="none" style={styles.swipeMeasurement}><Text onTextLayout={(event) => { const next = event.nativeEvent.lines[0]?.width ?? 0; if (next && Math.abs(next - textWidth) > 0.5) { tickerTextWidthRef.current = next / scale; setTextWidth(next); } }} style={[styles.swipeText, { fontSize: renderFontSize }]}>{message}</Text></View><View style={[styles.swipeTrack, { width: textWidth || 10000, transform: [{ translateX: tickerX * scale }, { translateY: -renderFontSize / 2 }] }]}><Text style={[styles.swipeText, { width: textWidth || 10000, fontSize: renderFontSize }]}>{message}</Text></View></>}
-      {loaded && config.displayMode === 'blink' && visible && <FlashMessage key={`${message}:${renderFontSize}`} message={message} fontSize={renderFontSize} lineHeight={flashLineHeight} maxLines={flashMaxLines} width={width} />}
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={[styles.screen, { backgroundColor: screenColor }]}>
+      {loaded && config.contentMode === 'text' && config.displayMode === 'ticker' && <><View pointerEvents="none" style={styles.swipeMeasurement}><Text onTextLayout={(event) => { const next = event.nativeEvent.lines[0]?.width ?? 0; if (next && Math.abs(next - textWidth) > 0.5) { tickerTextWidthRef.current = next / scale; setTextWidth(next); } }} style={[styles.swipeText, { fontSize: renderFontSize }]}>{message}</Text></View><View style={[styles.swipeTrack, { width: textWidth || 10000, transform: [{ translateX: tickerX * scale }, { translateY: -renderFontSize / 2 }] }]}><Text style={[styles.swipeText, { width: textWidth || 10000, fontSize: renderFontSize }]}>{message}</Text></View></>}
+      {loaded && config.contentMode === 'text' && config.displayMode === 'blink' && config.flashType === 'text' && visible && <FlashMessage key={`${message}:${renderFontSize}`} message={message} fontSize={renderFontSize} lineHeight={flashLineHeight} maxLines={flashMaxLines} width={width} />}
+      {loaded && config.contentMode === 'visualTheme' && <Image source={visualThemeAssets[config.activeVisualTheme]} resizeMode="stretch" style={styles.visualTheme} />}
       <View pointerEvents="none" style={[styles.dim, { opacity: Math.pow((100 - config.brightness) / 100, 1.7) }]} />
     </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  frame: { width: '100%', maxWidth: 640, alignSelf: 'center', borderRadius: 14, padding: 8, backgroundColor: '#1f2937' }, connector: { alignSelf: 'flex-end', padding: 2, backgroundColor: '#d1d5db' },
-  screen: { width: '100%', aspectRatio: DEVICE_SCREEN_WIDTH / DEVICE_SCREEN_HEIGHT, overflow: 'hidden' },
+  frame: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: 7, padding: 12, borderRadius: 28, backgroundColor: '#20242b', borderWidth: 1, borderColor: '#3f4650', shadowColor: '#111827', shadowOpacity: .24, shadowRadius: 16, shadowOffset: { width: 0, height: 9 }, elevation: 7 }, connector: { alignSelf: 'flex-end', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden', backgroundColor: '#d6d3d1', color: '#374151', fontSize: 11, fontWeight: '700' },
+  screen: { width: '100%', aspectRatio: DEVICE_SCREEN_WIDTH / DEVICE_SCREEN_HEIGHT, overflow: 'hidden', borderRadius: 16, borderWidth: 2, borderColor: '#111827' },
   // The off-screen 10,000px lane yields the native font's full one-line width.
   // The visible node receives that exact width, never the screen's width.
-  swipeMeasurement: { position: 'absolute', left: -10000, width: 10000, opacity: 0 }, swipeTrack: { position: 'absolute', top: '50%', alignSelf: 'flex-start', flexShrink: 0 }, swipeText: { color: '#000', fontFamily: 'PressStart2P', includeFontPadding: false, alignSelf: 'flex-start', flexShrink: 0, flexWrap: 'nowrap' },
+  swipeMeasurement: { position: 'absolute', left: -10000, width: 10000, opacity: 0 }, swipeTrack: { position: 'absolute', top: '50%', alignSelf: 'flex-start', flexShrink: 0 }, swipeText: { color: '#000', fontFamily: 'PressStart2P', includeFontPadding: false, alignSelf: 'flex-start', flexShrink: 0, flexWrap: 'nowrap' }, visualTheme: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
   flashArea: { ...StyleSheet.absoluteFillObject, justifyContent: 'center' }, flashMeasurement: { position: 'absolute', left: -10000, width: 10000, opacity: 0, flexDirection: 'row' }, flashMeasureText: { color: '#000', fontFamily: 'PressStart2P', includeFontPadding: false, flexShrink: 0 }, flashViewport: { overflow: 'hidden' },
   // Individual token measurements use the bundled Press Start 2P font. Lines are
   // assembled at word boundaries, mirroring the firmware's measured-width policy.

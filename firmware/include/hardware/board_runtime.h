@@ -25,14 +25,20 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
     bool stablePressed;
     bool rawPressed;
     uint32_t changedAtMs;
+    uint32_t pressedAtMs;
     uint32_t pressCount;
+    bool longPressSent;
   };
 
   void pollButton(Button &button);
   input::InputEvent logicalEvent(RawButton raw, bool pressed) const;
   void resetTicker(uint32_t nowMs);
+  void resetVisualTheme(uint32_t nowMs);
   void drawTickerFrame();
   void drawBlinkFrame();
+  void drawColorFlashFrame();
+  void drawVisualThemeFrame();
+  const visual_themes::Asset *visualThemeAsset() const;
   const lgfx::GFXfont *messageFont() const;
   uint16_t tickerPixelsPerSecond() const;
   uint32_t blinkIntervalMs() const;
@@ -53,6 +59,8 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   bool blinkVisible_ = true;
   bool spriteReady_ = false;
   bool displayReady_ = false;
+  uint16_t visualFrameIndex_ = 0;
+  uint32_t visualFrameChangedAtMs_ = 0;
 };
 
 }  // namespace hardware
