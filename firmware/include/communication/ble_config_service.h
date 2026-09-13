@@ -12,7 +12,7 @@ class BleConfigService final {
   void begin(device::ConfigStore &store);
   bool process();
   void ingest(const String &frame);
-  void publish(const device::DeviceConfig &config);
+  void publish(const device::DeviceConfig &config, bool deferFirstChunk = false);
   const char *deviceName() const;
  private:
   void publishResult(uint8_t transferId, bool accepted, const char *reason = nullptr);
@@ -26,6 +26,8 @@ class BleConfigService final {
   uint8_t outboundTotalChunks_ = 0;
   uint8_t outboundNextChunk_ = 0;
   uint32_t outboundLastSentAtMs_ = 0;
+  bool outboundHasSentChunk_ = false;
+  bool outboundFirstChunkDeferred_ = false;
   bool outboundActive_ = false;
 };
 }  // namespace communication

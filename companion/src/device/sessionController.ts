@@ -4,7 +4,7 @@ import { BleTransport, type HairclipDevice } from './bleTransport';
 import type { ResultFrame } from './bleProtocol';
 
 export type ConnectionState = 'simulator' | 'searching' | 'connecting' | 'connected' | 'error';
-type PendingSave = { expected: DeviceConfig; transferId: number; acknowledged: boolean; confirmedState?: DeviceConfig; resolve: (config: DeviceConfig) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
+type PendingSave = { expected: DeviceConfig; transferId: number; resolve: (config: DeviceConfig) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 const saveConfirmationMs = 7000;
 
 export class SessionController implements DeviceConfigController {
@@ -24,8 +24,6 @@ export class SessionController implements DeviceConfigController {
   private setState(state: ConnectionState) { if (state === 'error') this.rejectPending('Hairclip connection error'); this.state = state; this.stateListeners.forEach((listener) => listener(state)); }
   private publishDevice(config: DeviceConfig) { this.deviceListeners.forEach((listener) => listener(config)); }
   private rejectPending(message: string) { const pending = this.pendingSave; if (!pending) return; clearTimeout(pending.timer); this.pendingSave = undefined; pending.reject(new Error(message)); }
-  private confirmPendingIfReady() { const pending = this.pendingSave; if (!pending || !pending.acknowledged || !pending.confirmedState) return; clearTimeout(pending.timer); this.pendingSave = undefined; pending.resolve(pending.confirmedState); console.log('Hairclip save confirmed'); }
-
   private handleDeviceSnapshot(received: unknown) {
     if (!isDeviceConfig(received)) return;
     const config = snapshotDeviceConfig(coerceDeviceConfig(received));
@@ -33,8 +31,10 @@ export class SessionController implements DeviceConfigController {
     if (pending) {
       if (sameDeviceConfig(config, pending.expected)) {
         console.log('Hairclip confirmed state received');
-        pending.confirmedState = config;
-        this.confirmPendingIfReady();
+        clearTimeout(pending.timer);
+        this.pendingSave = undefined;
+        pending.resolve(config);
+        console.log('Hairclip save confirmed');
       } else console.log('Hairclip state received while awaiting save confirmation');
       return;
     }
@@ -42,9 +42,9 @@ export class SessionController implements DeviceConfigController {
   }
   private handleResult(result: ResultFrame) {
     const pending = this.pendingSave;
-    if (!pending || result.id !== pending.transferId) { console.log(`Hairclip stale result acknowledgement: ${result.id}`); return; }
+    if (!pending || result.id !== pending.transferId) return;
     if (!result.ok) { console.log(`Hairclip save rejected: ${result.reason || 'unknown reason'}`); this.rejectPending(result.reason || 'Hairclip rejected configuration'); return; }
-    console.log('Hairclip device confirmation received'); pending.acknowledged = true; this.confirmPendingIfReady();
+    console.log('Hairclip device accepted config');
   }
 
   async load() { const config = await this.local.load(); this.local.observe((next) => this.listeners.forEach((listener) => listener(next))); return config; }
@@ -57,7 +57,7 @@ export class SessionController implements DeviceConfigController {
     const transferId = this.nextTransferId; this.nextTransferId = this.nextTransferId >= 255 ? 1 : this.nextTransferId + 1;
     return new Promise<DeviceConfig>((resolve, reject) => {
       const timer = setTimeout(() => { if (!this.pendingSave) return; console.log('Hairclip save confirmation timed out'); this.rejectPending('Timed out waiting for Hairclip confirmation'); }, saveConfirmationMs);
-      this.pendingSave = { expected, transferId, acknowledged: false, resolve, reject, timer };
+      this.pendingSave = { expected, transferId, resolve, reject, timer };
       console.log('Hairclip save started');
       this.ble.send(expected, transferId).then(() => console.log('Hairclip awaiting device confirmation')).catch((error) => { console.log('Hairclip save send failure', error); this.rejectPending('Could not send configuration to Hairclip'); });
     });
