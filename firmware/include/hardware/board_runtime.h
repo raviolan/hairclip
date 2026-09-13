@@ -8,14 +8,19 @@ namespace hardware {
 
 class BoardRuntime final : public input::InputSource, public render::Renderer {
  public:
+  BoardRuntime();
   void begin() override;
   void poll() override;
   input::InputEvent consumeEvent() override;
   uint32_t pressCount(input::InputEvent buttonEvent) const override;
   void render(const device::DeviceConfig &config) override;
+  void tick(uint32_t nowMs) override;
 
  private:
+  enum class RawButton : uint8_t { LowerGpio0, UpperGpio14 };
+
   struct Button {
+    RawButton raw;
     uint8_t pin;
     bool stablePressed;
     bool rawPressed;
@@ -23,14 +28,23 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
     uint32_t pressCount;
   };
 
-  void pollButton(Button &button, input::InputEvent pressedEvent,
-                  input::InputEvent releasedEvent);
+  void pollButton(Button &button);
+  input::InputEvent logicalEvent(RawButton raw, bool pressed) const;
+  void resetTicker(uint32_t nowMs);
+  void drawTickerFrame();
+  uint32_t themeColor(const String &theme) const;
   static uint8_t brightnessToPwm(uint8_t percent);
 
   TDisplayS3Display display_;
-  Button button1_;
-  Button button2_;
+  LGFX_Sprite sprite_;
+  Button lowerButton_;
+  Button upperButton_;
+  device::DeviceConfig config_ = device::defaultConfig();
   input::InputEvent pendingEvent_ = input::InputEvent::None;
+  int32_t tickerX_ = 0;
+  int32_t tickerTextWidth_ = 0;
+  uint32_t lastFrameMs_ = 0;
+  bool spriteReady_ = false;
   bool displayReady_ = false;
 };
 

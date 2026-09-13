@@ -18,6 +18,7 @@ void setup() {
 }
 
 void loop() {
+  board.tick(millis());
   board.poll();
   const input::InputEvent event = board.consumeEvent();
   if (event == input::InputEvent::None) {
