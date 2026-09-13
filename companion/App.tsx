@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Slider from '@react-native-community/slider';
 import { Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable } from 'react-native';
+import { useFonts } from 'expo-font';
 
 import { ConfigControls } from './src/components/ConfigControls';
 import { DevicePreview } from './src/components/DevicePreview';
@@ -13,6 +14,11 @@ import { SimulatorController } from './src/device/simulatorController';
 type ConnectionFlow = 'idle' | 'scanning' | 'found' | 'choosing' | 'connecting' | 'notFound';
 
 export default function App() {
+  const [fontsLoaded, fontsError] = useFonts({
+    PressStart2P: require('../assets/fonts/PressStart2P-Regular.ttf'),
+    ComicRelief: require('../assets/fonts/Comic_Relief/ComicRelief-Regular.ttf'),
+    ComicReliefBold: require('../assets/fonts/Comic_Relief/ComicRelief-Bold.ttf'),
+  });
   const controller = useMemo(() => new SessionController(new SimulatorController()), []);
   const [config, setConfig] = useState<DeviceConfig>(defaultDeviceConfig);
   const [committedConfig, setCommittedConfig] = useState<DeviceConfig>();
@@ -105,8 +111,11 @@ export default function App() {
     return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Ready when you are</Text><Text style={styles.connectionHint}>Find your Hairclip to save changes to the device.</Text><Pressable style={styles.primaryButton} onPress={() => void findHairclip()}><Text style={styles.primaryButtonText}>Find my Hairclip</Text></Pressable></View>;
   };
 
+  if (!fontsLoaded && !fontsError) return <SafeAreaView style={styles.safe} />;
+
   return <SafeAreaView style={styles.safe}>
     <StatusBar barStyle="dark-content" />
+    <View pointerEvents="none" style={styles.atmosphere}><View style={styles.atmosphereOrb} /></View>
     <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>
       <View style={styles.header}><Text style={styles.title}>Hairclip companion</Text><Pressable accessibilityRole="button" accessibilityLabel={`${headerStatus}. Open connection controls`} accessibilityHint="Scrolls to connection controls." onPress={scrollToDevice}><Text style={[styles.headerStatus, connected && styles.headerConnected]}>{headerStatus}</Text></Pressable></View>
       <View style={styles.hero}><Text style={styles.eyebrow}>YOUR DISPLAY</Text><DevicePreview config={config} />{config.contentMode === 'text' && <View style={styles.previewColorSwitcher}><Text style={styles.previewColorLabel}>Preview color</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.previewSwatchesScroll} contentContainerStyle={styles.previewSwatches}>{config.quickThemeRotation.map((theme) => { const active = theme === config.theme; const dark = theme === 'BOOBZ'; return <Pressable key={theme} accessibilityRole="radio" accessibilityState={{ selected: active }} accessibilityLabel={`${theme}${active ? ', active preview color' : ', preview color'}`} onPress={() => change({ theme })} style={[styles.previewSwatch, { backgroundColor: themeColors[theme] }, active && styles.previewSwatchActive]}>{active && <Text style={[styles.previewSwatchCheck, dark && styles.previewSwatchCheckDark]}>✓</Text>}</Pressable>; })}</ScrollView></View>}</View>
@@ -114,14 +123,13 @@ export default function App() {
       <View style={styles.card} onLayout={(event) => { deviceCardY.current = event.nativeEvent.layout.y; }}>
         <Text style={styles.sectionTitle}>Device</Text>
         {renderConnectionAction()}
-        <View style={styles.divider} />
         <View style={styles.fieldHeader}><Text style={styles.fieldLabel}>Brightness</Text><Text style={styles.valuePill}>{config.brightness}%</Text></View>
-        <Slider minimumValue={10} maximumValue={100} step={1} value={config.brightness} minimumTrackTintColor="#111827" maximumTrackTintColor="#d1d5db" thumbTintColor="#111827" onValueChange={(brightness) => change({ brightness })} />
+        <Slider minimumValue={10} maximumValue={100} step={1} value={config.brightness} minimumTrackTintColor="#6c57ad" maximumTrackTintColor="#d9d0e5" thumbTintColor="#25233a" onValueChange={(brightness) => change({ brightness })} />
         <View style={styles.sliderLabels}><Text style={styles.scaleLabel}>Dim</Text><Text style={styles.scaleLabel}>Bright</Text></View>
         <Text style={styles.fieldLabel}>Orientation</Text>
         <View style={styles.segmented}><Pressable onPress={() => change({ orientation: 'plugFacingRight' })} style={[styles.segment, config.orientation === 'plugFacingRight' && styles.segmentActive]}><Text style={[styles.segmentText, config.orientation === 'plugFacingRight' && styles.segmentTextActive]}>USB-C right</Text></Pressable><Pressable onPress={() => change({ orientation: 'plugFacingLeft' })} style={[styles.segment, config.orientation === 'plugFacingLeft' && styles.segmentActive]}><Text style={[styles.segmentText, config.orientation === 'plugFacingLeft' && styles.segmentTextActive]}>USB-C left</Text></Pressable></View>
         <Pressable style={styles.detailsToggle} onPress={() => setDetailsOpen((open) => !open)}><Text style={styles.detailsToggleText}>Device details</Text><Text style={styles.detailsChevron}>{detailsOpen ? 'Hide' : 'Show'}</Text></Pressable>
-        {detailsOpen && <View style={styles.details}><Text>{simulatorDeviceInfo.model}</Text><Text>Firmware: {simulatorDeviceInfo.firmwareVersion}</Text><Text>{simulatorDeviceInfo.source}</Text>{connected && <><Text>Advertised name: {connectedDevice?.name || 'Hairclip'}</Text><Text selectable>Device ID: {connectedDevice?.id}</Text></>}</View>}
+        {detailsOpen && <View style={styles.details}><Text style={styles.detailsText}>{simulatorDeviceInfo.model}</Text><Text style={styles.detailsText}>Firmware: {simulatorDeviceInfo.firmwareVersion}</Text><Text style={styles.detailsText}>{simulatorDeviceInfo.source}</Text>{connected && <><Text style={styles.detailsText}>Advertised name: {connectedDevice?.name || 'Hairclip'}</Text><Text selectable style={styles.detailsText}>Device ID: {connectedDevice?.id}</Text></>}</View>}
       </View>
     </ScrollView>
     <View style={[styles.saveDock, dirty ? styles.saveDockActive : styles.saveDockQuiet]}>
@@ -130,6 +138,59 @@ export default function App() {
   </SafeAreaView>;
 }
 
+const INK = '#25233a';
+const MUTED = '#716d80';
+const CREAM = '#fffdf8';
+const LAVENDER = '#f1edf8';
+const BUTTER = '#dece11';
+
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f5f1eb' }, content: { width: '100%', maxWidth: 680, alignSelf: 'center', padding: 20, paddingBottom: 132, gap: 20 }, header: { alignItems: 'center', gap: 7, paddingVertical: 5 }, title: { fontSize: 25, fontWeight: '700', color: '#20232a' }, headerStatus: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: 'hidden', backgroundColor: '#ebe7e1', color: '#6b7280', fontSize: 13, fontWeight: '700' }, headerConnected: { backgroundColor: '#dcfce7', color: '#166534' }, hero: { gap: 8 }, eyebrow: { marginLeft: 3, color: '#78716c', fontSize: 12, fontWeight: '800', letterSpacing: 1.2 }, previewColorSwitcher: { gap: 10, paddingHorizontal: 4 }, previewColorLabel: { color: '#6b7280', fontSize: 12, fontWeight: '700' }, previewSwatchesScroll: { width: '100%' }, previewSwatches: { flexDirection: 'row', gap: 8 }, previewSwatch: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: 'rgba(17,24,39,.3)' }, previewSwatchActive: { borderWidth: 3, borderColor: '#111827', shadowColor: '#111827', shadowOpacity: .2, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 2 }, previewSwatchCheck: { color: '#111827', fontWeight: '900' }, previewSwatchCheckDark: { color: '#fff' }, card: { gap: 12, padding: 18, borderRadius: 22, backgroundColor: '#fffdf9', borderWidth: 1, borderColor: '#e7e2da', shadowColor: '#443d35', shadowOpacity: .06, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 2 }, sectionTitle: { fontSize: 22, fontWeight: '700', color: '#1f2937' }, connectionState: { gap: 8, padding: 13, borderRadius: 14, backgroundColor: '#f8f7f4' }, connectionTitle: { fontSize: 16, fontWeight: '700', color: '#1f2937' }, connectionHint: { color: '#6b7280', lineHeight: 19 }, connectionLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 13, borderRadius: 14, backgroundColor: '#ecfdf5' }, connectedText: { color: '#166534', fontWeight: '700' }, foundCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 13, borderRadius: 14, backgroundColor: '#fffbea', borderWidth: 1, borderColor: '#f4df79' }, technicalName: { marginTop: 3, color: '#6b7280', fontSize: 12 }, primaryButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 12, backgroundColor: '#1f2937' }, primaryButtonText: { color: '#fff', fontWeight: '700' }, quietButton: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: '#fff' }, quietButtonText: { color: '#374151', fontWeight: '700' }, choice: { gap: 2, padding: 12, borderRadius: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb' }, choiceTitle: { fontWeight: '700', color: '#1f2937' }, divider: { height: 1, backgroundColor: '#ebe7e1', marginVertical: 2 }, fieldHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, fieldLabel: { color: '#374151', fontSize: 14, fontWeight: '700' }, valuePill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: '#f3f4f6', fontWeight: '700', color: '#1f2937' }, sliderLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -5 }, scaleLabel: { color: '#6b7280', fontSize: 12 }, segmented: { flexDirection: 'row', padding: 4, borderRadius: 13, backgroundColor: '#efede8' }, segment: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 10 }, segmentActive: { backgroundColor: '#1f2937' }, segmentText: { color: '#6b7280', fontWeight: '700' }, segmentTextActive: { color: '#fff' }, detailsToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginTop: 4, paddingHorizontal: 2 }, detailsToggleText: { color: '#4b5563', fontWeight: '700' }, detailsChevron: { color: '#6b7280', fontSize: 13 }, details: { gap: 4, padding: 12, borderRadius: 12, backgroundColor: '#f8f7f4', color: '#6b7280', fontSize: 12 }, saveDock: { position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: 68, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 20, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#e7e2da', backgroundColor: '#fffdf9', shadowColor: '#443d35', shadowOpacity: .1, shadowRadius: 12, shadowOffset: { width: 0, height: -3 }, elevation: 8 }, saveDockActive: { minHeight: 84 }, saveDockQuiet: { minHeight: 52, justifyContent: 'center' }, saveCopy: { flex: 1, gap: 2 }, saveTitle: { color: '#1f2937', fontWeight: '800' }, saveHint: { color: '#6b7280', fontSize: 12, lineHeight: 16 }, saveButton: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 13, backgroundColor: '#dece11' }, saveButtonDisabled: { opacity: .45 }, saveButtonText: { color: '#111827', fontWeight: '800' }, cleanSaveText: { color: '#78716c', fontSize: 12, fontWeight: '700' },
+  safe: { flex: 1, backgroundColor: '#f4edf5' },
+  atmosphere: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' }, atmosphereOrb: { position: 'absolute', width: 260, height: 260, borderRadius: 130, right: -105, top: 210, backgroundColor: '#eadcf0', opacity: .38 },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', padding: 20, paddingBottom: 132, gap: 22 },
+  header: { alignItems: 'center', gap: 9, paddingVertical: 8 },
+  title: { fontFamily: 'PressStart2P', fontSize: 18, lineHeight: 27, color: INK, textAlign: 'center' },
+  headerStatus: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 5, overflow: 'hidden', backgroundColor: '#e9deed', borderWidth: 1, borderColor: '#cbb8d0', color: MUTED, fontFamily: 'ComicReliefBold', fontSize: 12 },
+  headerConnected: { backgroundColor: '#dff4e8', borderColor: '#9ac9ae', color: '#246344' },
+  hero: { gap: 9 },
+  eyebrow: { marginLeft: 1, color: '#806686', fontFamily: 'PressStart2P', fontSize: 9, lineHeight: 16, letterSpacing: 1 },
+  previewColorSwitcher: { gap: 9, paddingTop: 10, paddingBottom: 4 },
+  previewColorLabel: { color: INK, fontFamily: 'PressStart2P', fontSize: 9, lineHeight: 16 },
+  previewSwatchesScroll: { width: '100%' },
+  previewSwatches: { flexDirection: 'row', gap: 8 },
+  previewSwatch: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 999, borderWidth: 1.5, borderColor: 'rgba(37,35,58,.3)' },
+  previewSwatchActive: { borderWidth: 3, borderColor: INK, shadowColor: '#8b78a6', shadowOpacity: .22, shadowRadius: 0, shadowOffset: { width: 2, height: 2 }, elevation: 2 },
+  previewSwatchCheck: { color: INK, fontWeight: '900' },
+  previewSwatchCheckDark: { color: '#fff' },
+  card: { gap: 14, paddingVertical: 18, backgroundColor: 'transparent' },
+  sectionTitle: { fontFamily: 'PressStart2P', fontSize: 14, lineHeight: 22, color: INK },
+  connectionState: { gap: 8, padding: 14, borderRadius: 8, backgroundColor: LAVENDER, borderWidth: 1, borderColor: '#d7c8dd' },
+  connectionTitle: { fontFamily: 'ComicReliefBold', fontSize: 16, color: INK },
+  connectionHint: { fontFamily: 'ComicRelief', color: MUTED, lineHeight: 20 },
+  connectionLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, borderLeftWidth: 4, borderColor: '#7cae8e', backgroundColor: '#e5f6ec' },
+  connectedText: { color: '#246344', fontFamily: 'ComicReliefBold' },
+  foundCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 12, borderLeftWidth: 4, borderColor: '#d5b63e', backgroundColor: '#fff6cf' },
+  technicalName: { marginTop: 3, color: MUTED, fontFamily: 'ComicRelief', fontSize: 12 },
+  primaryButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 5, backgroundColor: INK, borderWidth: 1, borderColor: '#171627' },
+  primaryButtonText: { color: '#fff', fontFamily: 'ComicReliefBold' },
+  quietButton: { minHeight: 38, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 5, backgroundColor: '#fffaf2', borderWidth: 1, borderColor: '#cbb8d0' },
+  quietButtonText: { color: INK, fontFamily: 'ComicReliefBold' },
+  choice: { gap: 2, padding: 13, borderRadius: 6, backgroundColor: '#fffaf2', borderWidth: 1, borderColor: '#d8c8dc' },
+  choiceTitle: { fontFamily: 'ComicReliefBold', color: INK },
+  fieldHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  fieldLabel: { color: INK, fontFamily: 'PressStart2P', fontSize: 9, lineHeight: 16 },
+  valuePill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, overflow: 'hidden', backgroundColor: '#ebe4f5', color: INK, fontFamily: 'ComicReliefBold' },
+  sliderLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -5 },
+  scaleLabel: { color: MUTED, fontFamily: 'ComicRelief', fontSize: 12 },
+  segmented: { flexDirection: 'row', padding: 3, borderRadius: 5, backgroundColor: '#e9e2f2', borderWidth: 1, borderColor: '#cbb8d0' },
+  segment: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 3 },
+  segmentActive: { backgroundColor: INK, shadowColor: '#8b78a6', shadowOpacity: .18, shadowRadius: 0, shadowOffset: { width: 2, height: 2 }, elevation: 2 },
+  segmentText: { color: MUTED, fontFamily: 'PressStart2P', fontSize: 9, lineHeight: 16 },
+  segmentTextActive: { color: '#fff' },
+  detailsToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginTop: 4, paddingHorizontal: 3 },
+  detailsToggleText: { color: INK, fontFamily: 'PressStart2P', fontSize: 9, lineHeight: 16 },
+  detailsChevron: { color: MUTED, fontFamily: 'ComicReliefBold', fontSize: 13 },
+  details: { gap: 4, paddingVertical: 10, paddingHorizontal: 12, borderLeftWidth: 2, borderColor: '#cbb8d0', backgroundColor: LAVENDER }, detailsText: { color: MUTED, fontFamily: 'ComicRelief', fontSize: 13, lineHeight: 18 },
+  saveDock: { position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: 68, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 20, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#cbb8d0', backgroundColor: '#fbf6fa', shadowColor: '#554469', shadowOpacity: .12, shadowRadius: 10, shadowOffset: { width: 0, height: -4 }, elevation: 8 },
+  saveDockActive: { minHeight: 84 }, saveDockQuiet: { minHeight: 52, justifyContent: 'center' }, saveCopy: { flex: 1, gap: 2 }, saveTitle: { color: INK, fontFamily: 'ComicReliefBold' }, saveHint: { color: MUTED, fontFamily: 'ComicRelief', fontSize: 12, lineHeight: 16 }, saveButton: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 5, backgroundColor: BUTTER, borderWidth: 1, borderColor: '#b7a700', shadowColor: '#8f8300', shadowOpacity: .18, shadowRadius: 0, shadowOffset: { width: 2, height: 2 }, elevation: 2 }, saveButtonDisabled: { opacity: .45 }, saveButtonText: { color: INK, fontFamily: 'ComicReliefBold' }, cleanSaveText: { color: MUTED, fontFamily: 'ComicReliefBold', fontSize: 12 },
 });

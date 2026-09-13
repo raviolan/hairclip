@@ -75,7 +75,8 @@ void BoardRuntime::render(const device::DeviceConfig &config) {
       (config.displayMode == device::DisplayMode::Ticker && config.tickerSpeed != config_.tickerSpeed) ||
       (config.displayMode == device::DisplayMode::Blink && (config.flashSpeed != config_.flashSpeed ||
           config.flashType != config_.flashType || config.flashColorA != config_.flashColorA ||
-          config.flashColorB != config_.flashColorB)) ||
+          config.flashColorB != config_.flashColorB ||
+          (config.flashType == device::FlashType::Text && config.textFlashMode != config_.textFlashMode))) ||
       config.contentMode != config_.contentMode || config.activeVisualTheme != config_.activeVisualTheme;
   config_ = config;
   display_.setBrightness(brightnessToPwm(config_.brightness));
@@ -105,7 +106,13 @@ void BoardRuntime::tick(uint32_t nowMs) {
   const uint32_t elapsed = nowMs - lastFrameMs_;
   lastFrameMs_ = nowMs;
   if (config_.displayMode == device::DisplayMode::Blink) {
-    if (nowMs - blinkChangedAtMs_ >= blinkIntervalMs()) { blinkVisible_ = !blinkVisible_; blinkChangedAtMs_ = nowMs; drawTickerFrame(); }
+    if (nowMs - blinkChangedAtMs_ >= blinkIntervalMs()) {
+      const bool wasVisible = blinkVisible_;
+      blinkVisible_ = !blinkVisible_;
+      if (!wasVisible && blinkVisible_ && config_.textFlashMode == device::TextFlashMode::Brainwash) advanceBrainwashToken();
+      blinkChangedAtMs_ = nowMs;
+      drawTickerFrame();
+    }
     return;
   }
   tickerXQ16_ -= (static_cast<int64_t>(tickerPixelsPerSecond()) * elapsed << 16) / 1000;
@@ -142,6 +149,8 @@ void BoardRuntime::resetTicker(uint32_t nowMs) {
   const String message = device::activeMessage(config_).isEmpty() ? String(kEmptyMessage) : device::activeMessage(config_);
   blinkVisible_ = true;
   blinkChangedAtMs_ = nowMs;
+  if (config_.displayMode == device::DisplayMode::Blink && config_.flashType == device::FlashType::Text && config_.textFlashMode == device::TextFlashMode::Brainwash) resetBrainwash();
+  else { brainwashMessage_ = ""; brainwashTokenCount_ = 0; brainwashTokenIndex_ = 0; }
   if (spriteReady_) { sprite_.setFont(messageFont()); tickerTextWidth_ = sprite_.textWidth(message); }
   else { display_.setFont(messageFont()); tickerTextWidth_ = display_.textWidth(message); }
   tickerXQ16_ = static_cast<int64_t>(kDisplayWidth) << 16;
@@ -198,6 +207,12 @@ void BoardRuntime::drawBlinkFrame() {
   if (blinkVisible_) {
     const String message = device::activeMessage(config_).isEmpty() ? String(kEmptyMessage) : device::activeMessage(config_);
     sprite_.setFont(messageFont()); sprite_.setTextColor(TFT_BLACK, color); sprite_.setTextDatum(lgfx::middle_center);
+    if (config_.textFlashMode == device::TextFlashMode::Brainwash) {
+      if (brainwashTokenCount_ == 0) resetBrainwash();
+      if (brainwashTokenCount_ > 0) sprite_.drawString(brainwashMessage_.substring(brainwashTokenStarts_[brainwashTokenIndex_], brainwashTokenEnds_[brainwashTokenIndex_]), kDisplayWidth / 2, kDisplayHeight / 2);
+      sprite_.pushSprite(0, 0);
+      return;
+    }
     // Keep words intact. A word too wide for the display stays whole and the
     // sprite clips it, matching the companion preview rather than splitting it.
     const uint16_t lineHeight = sprite_.fontHeight();
@@ -224,6 +239,28 @@ void BoardRuntime::drawBlinkFrame() {
       sprite_.drawString(lines[lineNumber], kDisplayWidth / 2, y + lineNumber * lineHeight);
   }
   sprite_.pushSprite(0, 0);
+}
+
+void BoardRuntime::resetBrainwash() {
+  brainwashMessage_ = device::activeMessage(config_);
+  if (brainwashMessage_.isEmpty()) brainwashMessage_ = kEmptyMessage;
+  brainwashTokenCount_ = 0;
+  brainwashTokenIndex_ = 0;
+  size_t index = 0;
+  while (index < brainwashMessage_.length() && brainwashTokenCount_ < kMaxBrainwashTokens) {
+    while (index < brainwashMessage_.length() && (brainwashMessage_[index] == ' ' || brainwashMessage_[index] == '\n' || brainwashMessage_[index] == '\t' || brainwashMessage_[index] == '\r')) ++index;
+    if (index >= brainwashMessage_.length()) break;
+    const size_t start = index;
+    while (index < brainwashMessage_.length() && brainwashMessage_[index] != ' ' && brainwashMessage_[index] != '\n' && brainwashMessage_[index] != '\t' && brainwashMessage_[index] != '\r') ++index;
+    brainwashTokenStarts_[brainwashTokenCount_] = static_cast<uint8_t>(start);
+    brainwashTokenEnds_[brainwashTokenCount_] = static_cast<uint8_t>(index);
+    ++brainwashTokenCount_;
+  }
+}
+
+void BoardRuntime::advanceBrainwashToken() {
+  if (brainwashTokenCount_ == 0) return;
+  brainwashTokenIndex_ = static_cast<uint8_t>((brainwashTokenIndex_ + 1) % brainwashTokenCount_);
 }
 
 const visual_themes::Asset *BoardRuntime::visualThemeAsset() const {

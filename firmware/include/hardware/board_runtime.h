@@ -38,6 +38,8 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   void drawTickerFrame();
   void drawBlinkFrame();
   void drawColorFlashFrame();
+  void resetBrainwash();
+  void advanceBrainwashToken();
   void drawVisualThemeFrame();
   void drawVisualThemeError(const char *reason);
   const visual_themes::Asset *visualThemeAsset() const;
@@ -68,6 +70,12 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   bool visualFrameLogged_ = false;
   bool visualFirstFrameLogged_ = false;
   bool visualErrorLogged_ = false;
+  static constexpr uint8_t kMaxBrainwashTokens = 40;
+  String brainwashMessage_;
+  uint8_t brainwashTokenStarts_[kMaxBrainwashTokens] = {};
+  uint8_t brainwashTokenEnds_[kMaxBrainwashTokens] = {};
+  uint8_t brainwashTokenCount_ = 0;
+  uint8_t brainwashTokenIndex_ = 0;
 };
 
 }  // namespace hardware

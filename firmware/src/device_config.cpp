@@ -21,6 +21,7 @@ DeviceConfig defaultConfig() {
   config.flashFontSize = FontSize::Pt30;
   config.flashSpeed = 50;
   config.flashType = FlashType::Text;
+  config.textFlashMode = TextFlashMode::FullFrontal;
   config.flashColorA = "BOOBZ";
   config.flashColorB = "BEST FRIENDS 4EVER";
   config.contentMode = ContentMode::Text;
@@ -38,6 +39,7 @@ bool isValid(const DeviceConfig &config) {
       config.flashSpeed > 100 ||
       (config.displayMode != DisplayMode::Ticker && config.displayMode != DisplayMode::Blink) ||
       (config.flashType != FlashType::Text && config.flashType != FlashType::Color) ||
+      (config.textFlashMode != TextFlashMode::FullFrontal && config.textFlashMode != TextFlashMode::Brainwash) ||
       !isValidTheme(config.flashColorA) || !isValidTheme(config.flashColorB) ||
       config.flashColorA == config.flashColorB ||
       (config.contentMode != ContentMode::Text && config.contentMode != ContentMode::VisualTheme) ||

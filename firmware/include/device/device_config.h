@@ -22,6 +22,7 @@ enum class Orientation : uint8_t { PlugFacingRight, PlugFacingLeft };
 enum class DisplayMode : uint8_t { Ticker, Blink };
 enum class ContentMode : uint8_t { Text, VisualTheme };
 enum class FlashType : uint8_t { Text, Color };
+enum class TextFlashMode : uint8_t { FullFrontal, Brainwash };
 enum class FontSize : uint8_t { Pt20 = 20, Pt30 = 30, Pt40 = 40, Pt50 = 50, Pt60 = 60 };
 
 struct DeviceConfig {
@@ -41,6 +42,7 @@ struct DeviceConfig {
   FontSize flashFontSize;
   uint8_t flashSpeed;
   FlashType flashType;
+  TextFlashMode textFlashMode;
   String flashColorA;
   String flashColorB;
   ContentMode contentMode;
