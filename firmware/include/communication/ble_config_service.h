@@ -21,5 +21,10 @@ class BleConfigService final {
   uint8_t expectedChunk_ = 0, totalChunks_ = 0, transferId_ = 0;
   uint32_t receivedAtMs_ = 0;
   bool pending_ = false;
+  String outboundSnapshot_;
+  uint8_t outboundTotalChunks_ = 0;
+  uint8_t outboundNextChunk_ = 0;
+  uint32_t outboundLastSentAtMs_ = 0;
+  bool outboundActive_ = false;
 };
 }  // namespace communication
