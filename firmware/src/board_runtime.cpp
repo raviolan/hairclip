@@ -289,7 +289,7 @@ uint32_t BoardRuntime::themeColor(const String &theme) const {
   if (theme == "CASH$FLOW") return 0xBA66ED;
   if (theme == "BOOBZ") return 0xB00B50;
   if (theme == "IDK IT WAS JUST CUTE") return 0x39D4FC;
-  if (theme == "PRINCESS TOADSTOOL") return 0xFF6294;
+  if (theme == "PRINCESS TOADSTOOL") return 0xFF3EE6;
   if (theme == "PEACH") return 0xFFB1E2;
   return 0xDECE11;
 }

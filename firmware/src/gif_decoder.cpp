@@ -162,7 +162,9 @@ void GifDecoder::drawLine(GIFDRAW *draw) {
     Serial.printf("GIF draw callback first invocation y=%d width=%d\n", draw->y, draw->iWidth);
     drawLogged_ = true;
   }
-  if (sprite_) sprite_->pushImage(draw->iX, draw->iY + draw->y, draw->iWidth, 1, reinterpret_cast<uint16_t *>(draw->pPixels));
+  // AnimatedGIF LE cooked output is native RGB565; use lgfx::rgb565_t so
+  // LovyanGFX does not treat it as already-swapped display data.
+  if (sprite_) sprite_->pushImage(draw->iX, draw->iY + draw->y, draw->iWidth, 1, reinterpret_cast<const lgfx::rgb565_t *>(draw->pPixels));
 }
 
 }  // namespace hardware
