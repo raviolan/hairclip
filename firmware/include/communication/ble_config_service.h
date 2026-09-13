@@ -1,6 +1,7 @@
 #pragma once
 
 #include "device/device_config.h"
+namespace device { class ConfigStore; }
 
 namespace communication {
 
@@ -8,10 +9,17 @@ namespace communication {
 // control 7d6f0002-9c32-4eb6-a5c4-76d3ec4a0001, state 7d6f0003-9c32-4eb6-a5c4-76d3ec4a0001.
 class BleConfigService final {
  public:
-  void begin();
+  void begin(device::ConfigStore &store);
+  bool process();
+  void ingest(const String &frame);
   void publish(const device::DeviceConfig &config);
   const char *deviceName() const;
  private:
   char deviceName_[18] = "Hairclip-0000";
+  device::ConfigStore *store_ = nullptr;
+  String inbound_;
+  uint8_t expectedChunk_ = 0, totalChunks_ = 0, transferId_ = 0;
+  uint32_t receivedAtMs_ = 0;
+  bool pending_ = false;
 };
 }  // namespace communication

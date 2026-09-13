@@ -13,8 +13,9 @@ communication::BleConfigService ble;
 void setup() {
   Serial.begin(115200);
   Serial.println("HAIRCLIP firmware startup");
+  configStore.begin();
   board.begin();
-  ble.begin();
+  ble.begin(configStore);
   board.render(configStore.current());
   Serial.printf("Initial brightness: %u%%\n", configStore.current().brightness);
 }
@@ -22,10 +23,9 @@ void setup() {
 void loop() {
   board.tick(millis());
   board.poll();
+  if (ble.process()) board.render(configStore.current());
   const input::InputEvent event = board.consumeEvent();
-  if (event == input::InputEvent::None) {
-    return;
-  }
+  if (event == input::InputEvent::None) return;
 
   device::DeviceConfig next = configStore.current();
   switch (event) {

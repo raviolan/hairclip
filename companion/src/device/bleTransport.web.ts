@@ -1,0 +1,2 @@
+import type { DeviceConfig } from './config'; export interface HairclipDevice { id:string; name:string; } export type BleListener=(config:DeviceConfig)=>void;
+export class BleTransport { async scan():Promise<HairclipDevice[]>{return [];} async connect(_:HairclipDevice, __:BleListener):Promise<void>{throw new Error('Bluetooth is unavailable on web');} async send(_:DeviceConfig):Promise<void>{throw new Error('Bluetooth is unavailable on web');} async disconnect():Promise<void>{} }
