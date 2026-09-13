@@ -1,0 +1,10 @@
+# Hairclip single-slot layout: the T-Display-S3 has 16MB flash and the
+# generated visual-theme catalog is intentionally larger than the stock OTA
+# app slots. Keep a small SPIFFS/coredump area while giving the firmware one
+# reproducible app slot.
+# Name,   Type, SubType, Offset,   Size,    Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0xF00000,
+spiffs,   data, spiffs,  0xF10000, 0xE0000,
+coredump, data, coredump,0xFF0000, 0x10000,

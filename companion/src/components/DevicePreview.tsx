@@ -11,7 +11,7 @@ const PREVIEW_TICKER_CADENCE_MS = 33;
 
 // This affects only the simulator's emissive LCD approximation. Device colors,
 // theme IDs, persisted configuration, and BLE payloads remain untouched.
-const previewThemeColors: Record<ThemeId, string> = { GASLIGHT: '#F2E51E', BADDIE: '#C8F31A', 'BEST FRIENDS 4EVER': '#CFFFF0', CASH$FLOW: '#D084FF', BOOBZ: '#E01868', 'IDK IT WAS JUST CUTE': '#42DFFF' };
+const previewThemeColors: Record<ThemeId, string> = { GASLIGHT: '#F2E51E', BADDIE: '#C8F31A', 'BEST FRIENDS 4EVER': '#CFFFF0', CASH$FLOW: '#D084FF', BOOBZ: '#E01868', 'IDK IT WAS JUST CUTE': '#42DFFF', 'PRINCESS TOADSTOOL': '#FF7AA8', PEACH: '#FFD0EC' };
 
 function FlashMessage({ message, fontSize, lineHeight, maxLines, width }: { message: string; fontSize: number; lineHeight: number; maxLines: number; width: number }) {
   const tokens = useMemo(() => message.match(/\S+|\s+/g) ?? [], [message]);
@@ -94,7 +94,7 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={[styles.screen, { backgroundColor: screenColor }]}>
       {loaded && config.contentMode === 'text' && config.displayMode === 'ticker' && <><View pointerEvents="none" style={styles.swipeMeasurement}><Text onTextLayout={(event) => { const next = event.nativeEvent.lines[0]?.width ?? 0; if (next && Math.abs(next - textWidth) > 0.5) { tickerTextWidthRef.current = next / scale; setTextWidth(next); } }} style={[styles.swipeText, { fontSize: renderFontSize }]}>{message}</Text></View><View style={[styles.swipeTrack, { width: textWidth || 10000, transform: [{ translateX: tickerX * scale }, { translateY: -renderFontSize / 2 }] }]}><Text style={[styles.swipeText, { width: textWidth || 10000, fontSize: renderFontSize }]}>{message}</Text></View></>}
       {loaded && config.contentMode === 'text' && config.displayMode === 'blink' && config.flashType === 'text' && visible && <FlashMessage key={`${message}:${renderFontSize}`} message={message} fontSize={renderFontSize} lineHeight={flashLineHeight} maxLines={flashMaxLines} width={width} />}
-      {loaded && config.contentMode === 'visualTheme' && <Image source={visualThemeAssets[config.activeVisualTheme]} resizeMode="stretch" style={styles.visualTheme} />}
+      {loaded && config.contentMode === 'visualTheme' && <Image source={visualThemeAssets[config.activeVisualTheme]} resizeMode="contain" style={styles.visualTheme} />}
       <View pointerEvents="none" style={[styles.dim, { opacity: Math.pow((100 - config.brightness) / 100, 1.7) }]} />
     </View>
   </View>;

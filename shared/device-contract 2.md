@@ -24,6 +24,7 @@ Example payload:
 
 Theme colors (with black message text) are: `GASLIGHT` `#DECE11`, `BADDIE`
 `#B4DD13`, `BEST FRIENDS 4EVER` `#BFF4E0`, `CASH$FLOW` `#BA66ED`, `BOOBZ`
-`#B00B50`, and `IDK IT WAS JUST CUTE` `#39D4FC`.
+`#B00B50`, `IDK IT WAS JUST CUTE` `#39D4FC`, `PRINCESS TOADSTOOL`
+`#FF6294`, and `PEACH` `#FFB1E2`.
 
 There is no protocol versioning, serialization framework, or generated schema yet. Each platform validates and maps this small conceptual model in its native code.

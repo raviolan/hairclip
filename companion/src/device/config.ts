@@ -1,4 +1,4 @@
-export const themeIds = ['GASLIGHT', 'BADDIE', 'BEST FRIENDS 4EVER', 'CASH$FLOW', 'BOOBZ', 'IDK IT WAS JUST CUTE'] as const;
+export const themeIds = ['GASLIGHT', 'BADDIE', 'BEST FRIENDS 4EVER', 'CASH$FLOW', 'BOOBZ', 'IDK IT WAS JUST CUTE', 'PRINCESS TOADSTOOL', 'PEACH'] as const;
 import { visualThemeIds, type VisualThemeId } from './generated/visualThemeCatalog';
 export { visualThemeIds } from './generated/visualThemeCatalog';
 export type { VisualThemeId } from './generated/visualThemeCatalog';
@@ -6,7 +6,7 @@ export type ThemeId = (typeof themeIds)[number]; export type Orientation = 'plug
 export const fontSizes = [20, 30, 40, 50, 60] as const; export type FontSize = (typeof fontSizes)[number];
 export const MAX_MESSAGE_LENGTH = 80, MAX_MESSAGES = 8, MIN_BRIGHTNESS = 10, MAX_BRIGHTNESS = 100, SWIPE_SPEED_MAX = 200, MIN_SWIPE_PIXELS_PER_SECOND = 18, MAX_SWIPE_PIXELS_PER_SECOND = 180, BLINK_INTERVAL_MS = 600;
 export interface DeviceConfig { messages: string[]; activeMessageIndex: number; theme: ThemeId; quickThemeRotation: ThemeId[]; brightness: number; orientation: Orientation; displayMode: DisplayMode; tickerSpeed: number; fontSize: FontSize; swipeFontSize: FontSize; flashFontSize: FontSize; flashSpeed: number; flashType: FlashType; flashColorA: ThemeId; flashColorB: ThemeId; contentMode: 'text' | 'visualTheme'; activeVisualTheme: VisualThemeId; visualThemeRotation: VisualThemeId[]; }
-export const themeColors: Record<ThemeId, string> = { GASLIGHT: '#DECE11', BADDIE: '#B4DD13', 'BEST FRIENDS 4EVER': '#BFF4E0', CASH$FLOW: '#BA66ED', BOOBZ: '#B00B50', 'IDK IT WAS JUST CUTE': '#39D4FC' };
+export const themeColors: Record<ThemeId, string> = { GASLIGHT: '#DECE11', BADDIE: '#B4DD13', 'BEST FRIENDS 4EVER': '#BFF4E0', CASH$FLOW: '#BA66ED', BOOBZ: '#B00B50', 'IDK IT WAS JUST CUTE': '#39D4FC', 'PRINCESS TOADSTOOL': '#FF6294', PEACH: '#FFB1E2' };
 export const defaultDeviceConfig: DeviceConfig = { messages: ['Hello from Hairclip'], activeMessageIndex: 0, theme: 'GASLIGHT', quickThemeRotation: ['GASLIGHT', 'BADDIE', 'BEST FRIENDS 4EVER'], brightness: 80, orientation: 'plugFacingRight', displayMode: 'ticker', tickerSpeed: 50, fontSize: 30, swipeFontSize: 30, flashFontSize: 30, flashSpeed: 50, flashType: 'text', flashColorA: 'BOOBZ', flashColorB: 'BEST FRIENDS 4EVER', contentMode: 'text', activeVisualTheme: visualThemeIds[0], visualThemeRotation: [visualThemeIds[0]] };
 const validTheme = (v: unknown): v is ThemeId => themeIds.includes(v as ThemeId);
 const validMessages = (v: unknown): v is string[] => Array.isArray(v) && v.length >= 1 && v.length <= MAX_MESSAGES && v.every((x) => typeof x === 'string' && x.length <= MAX_MESSAGE_LENGTH);

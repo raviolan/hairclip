@@ -1,39 +1,52 @@
 #pragma once
 
 #include <Arduino.h>
+#include <AnimatedGIF.h>
 #include <LovyanGFX.hpp>
+
 #include "generated/visual_theme_assets.h"
 
 namespace hardware {
 
+// Thin ownership adapter around bitbank2 AnimatedGIF. AnimatedGIF owns GIF
+// parsing, LZW, palettes, transparency, and disposal; this class only binds
+// flash-backed assets and the existing LovyanGFX sprite.
 class GifDecoder {
  public:
+  GifDecoder() = default;
+  ~GifDecoder();
+
   bool begin(const visual_themes::Asset *asset);
   bool renderNext(LGFX_Sprite &sprite, uint16_t &delayMs);
+  void close();
+
   const char *error() const { return error_; }
   uint16_t width() const { return width_; }
   uint16_t height() const { return height_; }
+  bool isStatic() const { return frameCount_ == 1; }
+  bool hasPresentedFrame() const { return hasPresentedFrame_; }
+  size_t canvasBytes() const { return canvasBytes_; }
+  const char *canvasLocation() const { return canvasLocation_; }
 
  private:
-  uint8_t read8();
-  uint16_t read16();
-  bool skipSubBlocks();
-  bool decodeImage(LGFX_Sprite &sprite, uint16_t &delayMs);
-  void resetStream();
+  static void drawCallback(GIFDRAW *draw);
+  void drawLine(GIFDRAW *draw);
+  void setError(const char *reason);
+  void setErrorCode(int result, const char *operation);
+
+  AnimatedGIF gif_;
   const visual_themes::Asset *asset_ = nullptr;
-  uint32_t cursor_ = 0;
-  uint32_t imageStart_ = 0;
-  uint16_t frameIndex_ = 0;
-  uint16_t delayMs_ = 100;
-  uint16_t prefix_[4096]{};
-  uint8_t suffix_[4096]{};
-  uint8_t stack_[4096]{};
-  uint16_t globalPalette_[256]{};
-  uint16_t globalPaletteSize_ = 0;
+  uint8_t *frameBuffer_ = nullptr;
+  size_t canvasBytes_ = 0;
+  const char *canvasLocation_ = "failed";
   uint16_t width_ = 0;
   uint16_t height_ = 0;
-  const char *error_ = "not initialized";
+  int32_t frameCount_ = 0;
+  bool opened_ = false;
+  bool hasPresentedFrame_ = false;
   bool drawLogged_ = false;
+  LGFX_Sprite *sprite_ = nullptr;
+  char error_[128] = "not initialized";
 };
 
 }  // namespace hardware

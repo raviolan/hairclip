@@ -27,6 +27,8 @@ export default function App() {
   const committedRef = useRef<DeviceConfig | undefined>(undefined);
   const editedSinceLoad = useRef(false);
   const saveMessageTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const scrollRef = useRef<ScrollView | null>(null);
+  const deviceCardY = useRef(0);
   const setEditable = (next: DeviceConfig) => { editableRef.current = next; setConfig(next); };
   const setCommitted = (next: DeviceConfig) => { const copy = snapshotDeviceConfig(next); committedRef.current = copy; setCommittedConfig(copy); };
 
@@ -86,6 +88,10 @@ export default function App() {
   };
 
   const headerStatus = connected ? '● Hairclip connected' : connectionFlow === 'scanning' ? 'Looking for your Hairclip…' : connectionFlow === 'connecting' ? 'Connecting…' : 'Not connected';
+  const scrollToDevice = () => {
+    const target = Math.max(0, deviceCardY.current - 12);
+    scrollRef.current?.scrollTo({ y: target, animated: true });
+  };
   const renderConnectionAction = () => {
     if (connected) return <View style={styles.connectionLine}><Text style={styles.connectedText}>Hairclip connected</Text><Pressable style={styles.quietButton} onPress={requestDisconnect}><Text style={styles.quietButtonText}>Disconnect</Text></Pressable></View>;
     if (connectionFlow === 'scanning') return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Looking for your Hairclip…</Text><Text style={styles.connectionHint}>This usually takes a few seconds.</Text></View>;
@@ -101,11 +107,11 @@ export default function App() {
 
   return <SafeAreaView style={styles.safe}>
     <StatusBar barStyle="dark-content" />
-    <ScrollView contentContainerStyle={styles.content}>
-      <View style={styles.header}><Text style={styles.title}>Hairclip companion</Text><Text style={[styles.headerStatus, connected && styles.headerConnected]}>{headerStatus}</Text></View>
+    <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>
+      <View style={styles.header}><Text style={styles.title}>Hairclip companion</Text><Pressable accessibilityRole="button" accessibilityLabel={`${headerStatus}. Open connection controls`} accessibilityHint="Scrolls to connection controls." onPress={scrollToDevice}><Text style={[styles.headerStatus, connected && styles.headerConnected]}>{headerStatus}</Text></Pressable></View>
       <View style={styles.hero}><Text style={styles.eyebrow}>YOUR DISPLAY</Text><DevicePreview config={config} />{config.contentMode === 'text' && <View style={styles.previewColorSwitcher}><Text style={styles.previewColorLabel}>Preview color</Text><View style={styles.previewSwatches}>{config.quickThemeRotation.map((theme) => { const active = theme === config.theme; const dark = theme === 'BOOBZ'; return <Pressable key={theme} accessibilityRole="radio" accessibilityState={{ selected: active }} accessibilityLabel={`${theme}${active ? ', active preview color' : ', preview color'}`} onPress={() => change({ theme })} style={[styles.previewSwatch, { backgroundColor: themeColors[theme] }, active && styles.previewSwatchActive]}>{active && <Text style={[styles.previewSwatchCheck, dark && styles.previewSwatchCheckDark]}>✓</Text>}</Pressable>; })}</View></View>}</View>
       <ConfigControls config={config} onChange={change} />
-      <View style={styles.card}>
+      <View style={styles.card} onLayout={(event) => { deviceCardY.current = event.nativeEvent.layout.y; }}>
         <Text style={styles.sectionTitle}>Device</Text>
         {renderConnectionAction()}
         <View style={styles.divider} />

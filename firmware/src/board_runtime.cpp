@@ -80,17 +80,22 @@ void BoardRuntime::render(const device::DeviceConfig &config) {
   config_ = config;
   display_.setBrightness(brightnessToPwm(config_.brightness));
   if (orientationChanged) display_.setRotation(config_.orientation == device::Orientation::PlugFacingRight ? 1 : 3);
+  bool visualThemeReset = false;
   if (layoutChanged) {
-    if (config_.contentMode == device::ContentMode::VisualTheme) resetVisualTheme(millis());
+    if (config_.contentMode == device::ContentMode::VisualTheme) { resetVisualTheme(millis()); visualThemeReset = true; }
     else resetTicker(millis());
   }
-  if (config_.contentMode == device::ContentMode::VisualTheme) drawVisualThemeFrame();
-  else drawTickerFrame();
+  if (config_.contentMode == device::ContentMode::VisualTheme) {
+    if (!visualThemeReset) drawVisualThemeFrame();
+  } else {
+    drawTickerFrame();
+  }
 }
 
 void BoardRuntime::tick(uint32_t nowMs) {
   if (!displayReady_ || !spriteReady_) return;
   if (config_.contentMode == device::ContentMode::VisualTheme) {
+    if (visualDecoder_.isStatic() && visualDecoder_.hasPresentedFrame()) return;
     if (nowMs - visualFrameChangedAtMs_ < visualFrameDelayMs_) return;
     visualFrameChangedAtMs_ = nowMs;
     drawVisualThemeFrame();
@@ -156,10 +161,15 @@ void BoardRuntime::resetVisualTheme(uint32_t nowMs) {
   Serial.printf("Catalog match: %s\n", asset ? "yes" : "no");
   if (!asset) { Serial.printf("Visual theme lookup failed: %s\n", config_.activeVisualTheme.c_str()); drawVisualThemeError("LOOKUP FAILED"); return; }
   Serial.printf("Asset bytes: %lu\n", static_cast<unsigned long>(asset->gifSize));
+  Serial.printf("GIF free heap before canvas: %u\n", ESP.getFreeHeap());
   const bool opened = visualDecoder_.begin(asset);
   Serial.printf("GIF open: %s\n", opened ? "success" : "failure");
+  Serial.printf("GIF canvas allocation: %s\n", visualDecoder_.canvasLocation());
+  Serial.printf("GIF canvas bytes: %u\n", static_cast<unsigned>(visualDecoder_.canvasBytes()));
+  Serial.printf("GIF free heap while active: %u\n", ESP.getFreeHeap());
   if (!opened) { Serial.printf("GIF decoder open failed: %s (%s)\n", config_.activeVisualTheme.c_str(), visualDecoder_.error()); drawVisualThemeError("GIF OPEN FAILED"); return; }
   Serial.printf("GIF dimensions: %ux%u\n", visualDecoder_.width(), visualDecoder_.height());
+  sprite_.fillScreen(TFT_BLACK);
   drawVisualThemeFrame();
 }
 
@@ -223,7 +233,7 @@ const visual_themes::Asset *BoardRuntime::visualThemeAsset() const {
 void BoardRuntime::drawVisualThemeFrame() {
   if (!spriteReady_) { drawVisualThemeError("SPRITE FAILED"); return; }
   if (!visualDecoder_.renderNext(sprite_, visualFrameDelayMs_)) {
-    if (!visualErrorLogged_) { Serial.printf("GIF frame decode failed: %s\n", visualDecoder_.error()); visualErrorLogged_ = true; }
+    if (!visualErrorLogged_) { Serial.printf("GIF decode failed: theme=%s %s\n", config_.activeVisualTheme.c_str(), visualDecoder_.error()); visualErrorLogged_ = true; }
     drawVisualThemeError("GIF DECODE FAILED");
     return;
   }
@@ -276,6 +286,8 @@ uint32_t BoardRuntime::themeColor(const String &theme) const {
   if (theme == "CASH$FLOW") return 0xBA66ED;
   if (theme == "BOOBZ") return 0xB00B50;
   if (theme == "IDK IT WAS JUST CUTE") return 0x39D4FC;
+  if (theme == "PRINCESS TOADSTOOL") return 0xFF6294;
+  if (theme == "PEACH") return 0xFFB1E2;
   return 0xDECE11;
 }
 

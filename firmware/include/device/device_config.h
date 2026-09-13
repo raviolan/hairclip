@@ -12,7 +12,7 @@ constexpr uint8_t kVisualThemeCount = visual_themes::kAssetCount;
 constexpr size_t kMaxMessageLength = 80;
 constexpr uint8_t kMaxMessages = 8;
 constexpr const char *kSupportedThemes[] = {
-    "GASLIGHT", "BADDIE", "BEST FRIENDS 4EVER", "CASH$FLOW", "BOOBZ", "IDK IT WAS JUST CUTE"};
+    "GASLIGHT", "BADDIE", "BEST FRIENDS 4EVER", "CASH$FLOW", "BOOBZ", "IDK IT WAS JUST CUTE", "PRINCESS TOADSTOOL", "PEACH"};
 constexpr uint8_t kSupportedThemeCount = sizeof(kSupportedThemes) / sizeof(kSupportedThemes[0]);
 constexpr uint8_t kQuickThemeRotationCapacity = kSupportedThemeCount;
 constexpr uint8_t kMinimumBrightness = 10;
