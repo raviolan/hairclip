@@ -6,6 +6,7 @@
 namespace hardware {
 namespace {
 constexpr size_t kCanvasLinePadding = 3;
+constexpr bool kUseFullCanvasDiagnostic = true;
 
 const char *animatedGifError(int code) {
   switch (code) {
@@ -24,6 +25,10 @@ const char *animatedGifError(int code) {
 }
 }  // namespace
 
+const char *GifDecoder::renderPath() const {
+  return kUseFullCanvasDiagnostic ? "full-canvas cooked" : "callback cooked";
+}
+
 GifDecoder::~GifDecoder() { close(); }
 
 void GifDecoder::close() {
@@ -38,6 +43,8 @@ void GifDecoder::close() {
   hasPresentedFrame_ = false;
   frameCount_ = 0;
   sprite_ = nullptr;
+  frameDiagnosticLogged_ = false;
+  restartPending_ = false;
 }
 
 void GifDecoder::setError(const char *reason) {
@@ -54,6 +61,8 @@ bool GifDecoder::begin(const visual_themes::Asset *asset) {
   width_ = asset ? asset->width : 0;
   height_ = asset ? asset->height : 0;
   drawLogged_ = false;
+  frameDiagnosticLogged_ = false;
+  restartPending_ = false;
   error_[0] = '\0';
 
   if (!asset_) { setError("missing asset"); return false; }
@@ -70,7 +79,8 @@ bool GifDecoder::begin(const visual_themes::Asset *asset) {
   }
 
   gif_.begin(GIF_PALETTE_RGB565_LE);
-  const int openResult = gif_.openFLASH(const_cast<uint8_t *>(asset_->gifData), static_cast<int>(asset_->gifSize), drawCallback);
+  GIF_DRAW_CALLBACK *callback = kUseFullCanvasDiagnostic ? nullptr : drawCallback;
+  const int openResult = gif_.openFLASH(const_cast<uint8_t *>(asset_->gifData), static_cast<int>(asset_->gifSize), callback);
   if (!openResult) {
     setErrorCode(gif_.getLastError(), "AnimatedGIF openFLASH failed");
     return false;
@@ -85,7 +95,9 @@ bool GifDecoder::begin(const visual_themes::Asset *asset) {
   }
   Serial.printf("GIF canvas dimensions: %ux%u\n", width_, height_);
 
-  canvasBytes_ = static_cast<size_t>(width_) * (height_ + kCanvasLinePadding);
+  canvasBytes_ = kUseFullCanvasDiagnostic
+      ? static_cast<size_t>(width_) * height_ * 3
+      : static_cast<size_t>(width_) * (height_ + kCanvasLinePadding);
   if (psramFound()) {
     frameBuffer_ = static_cast<uint8_t *>(heap_caps_malloc(canvasBytes_, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (frameBuffer_) canvasLocation_ = "PSRAM";
@@ -124,27 +136,44 @@ bool GifDecoder::renderNext(LGFX_Sprite &sprite, uint16_t &delayMs) {
     delayMs = 60000;
     return true;
   }
-  // AnimatedGIF passes this adapter through GIFDRAW::pUser to the callback.
-  sprite_ = &sprite;
+  if (restartPending_) {
+    memset(frameBuffer_, 0, canvasBytes_);
+    gif_.reset();
+    restartPending_ = false;
+  }
+  // AnimatedGIF passes this adapter through GIFDRAW::pUser to the callback in
+  // the normal path. The full-canvas diagnostic deliberately has no callback.
+  sprite_ = kUseFullCanvasDiagnostic ? nullptr : &sprite;
   int frameDelay = 0;
-  int result = gif_.playFrame(false, &frameDelay, this);
+  int result = gif_.playFrame(false, &frameDelay, kUseFullCanvasDiagnostic ? nullptr : this);
   // AnimatedGIF reports an exhausted frame stream as an empty frame for some
   // optimized files. Restart at the trailer without clearing the composed
   // canvas, then decode frame zero immediately.
   if (result == 0 && gif_.getLastError() == GIF_EMPTY_FRAME) {
+    memset(frameBuffer_, 0, canvasBytes_);
     gif_.reset();
-    result = gif_.playFrame(false, &frameDelay, this);
+    result = gif_.playFrame(false, &frameDelay, kUseFullCanvasDiagnostic ? nullptr : this);
   }
   if (result < 0 || (result == 0 && gif_.getLastError() != GIF_SUCCESS)) {
     setErrorCode(gif_.getLastError(), "AnimatedGIF playFrame failed");
     sprite_ = nullptr;
     return false;
   }
-  // The callback has already updated the existing sprite line-by-line. This
-  // single push presents the fully composited RGB565 canvas atomically.
+  if (!frameDiagnosticLogged_) {
+    Serial.printf("GIF frame rectangle: x=%d y=%d %dx%d\n", gif_.getFrameXOff(), gif_.getFrameYOff(), gif_.getFrameWidth(), gif_.getFrameHeight());
+    Serial.printf("GIF complete frame presented: %s\n", kUseFullCanvasDiagnostic ? "full cooked canvas" : "callback scanlines");
+    frameDiagnosticLogged_ = true;
+  }
+  if (kUseFullCanvasDiagnostic) {
+    const size_t cookedOffset = static_cast<size_t>(width_) * height_;
+    sprite.pushImage(0, 0, width_, height_, reinterpret_cast<const lgfx::rgb565_t *>(frameBuffer_ + cookedOffset));
+  }
+  // The callback or full canvas has updated the existing sprite. This single
+  // push presents the fully composited RGB565 canvas atomically.
   sprite.pushSprite(0, 0);
   delayMs = static_cast<uint16_t>(max(10, min(frameDelay, 65535)));
   hasPresentedFrame_ = true;
+  if (result == 0 && kUseFullCanvasDiagnostic) restartPending_ = true;
   sprite_ = nullptr;
   return true;
 }

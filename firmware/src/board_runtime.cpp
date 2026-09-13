@@ -162,6 +162,7 @@ void BoardRuntime::resetVisualTheme(uint32_t nowMs) {
   Serial.printf("Catalog match: %s\n", asset ? "yes" : "no");
   if (!asset) { Serial.printf("Visual theme lookup failed: %s\n", config_.activeVisualTheme.c_str()); drawVisualThemeError("LOOKUP FAILED"); return; }
   Serial.printf("Asset bytes: %lu\n", static_cast<unsigned long>(asset->gifSize));
+  Serial.printf("GIF render path: %s\n", visualDecoder_.renderPath());
   Serial.printf("GIF free heap before canvas: %u\n", ESP.getFreeHeap());
   const bool opened = visualDecoder_.begin(asset);
   Serial.printf("GIF openFLASH: %s\n", opened ? "success" : "failure");

@@ -27,6 +27,7 @@ class GifDecoder {
   bool hasPresentedFrame() const { return hasPresentedFrame_; }
   size_t canvasBytes() const { return canvasBytes_; }
   const char *canvasLocation() const { return canvasLocation_; }
+  const char *renderPath() const;
 
  private:
   static void drawCallback(GIFDRAW *draw);
@@ -45,6 +46,8 @@ class GifDecoder {
   bool opened_ = false;
   bool hasPresentedFrame_ = false;
   bool drawLogged_ = false;
+  bool frameDiagnosticLogged_ = false;
+  bool restartPending_ = false;
   LGFX_Sprite *sprite_ = nullptr;
   char error_[128] = "not initialized";
 };
