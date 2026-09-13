@@ -26,7 +26,7 @@ DeviceConfig defaultConfig() {
 bool isValid(const DeviceConfig &config) {
   if (config.messageCount == 0 || config.messageCount > kMaxMessages ||
       config.activeMessageIndex >= config.messageCount || config.quickThemeCount == 0 ||
-      config.quickThemeCount > kMaxQuickThemes || !isValidTheme(config.theme) ||
+      config.quickThemeCount > kQuickThemeRotationCapacity || !isValidTheme(config.theme) ||
       config.tickerSpeed > 200 ||
       config.flashSpeed > 100 ||
       (config.displayMode != DisplayMode::Ticker && config.displayMode != DisplayMode::Blink) ||
@@ -34,10 +34,13 @@ bool isValid(const DeviceConfig &config) {
       (config.swipeFontSize != FontSize::Pt20 && config.swipeFontSize != FontSize::Pt30 && config.swipeFontSize != FontSize::Pt40 && config.swipeFontSize != FontSize::Pt50 && config.swipeFontSize != FontSize::Pt60) ||
       (config.flashFontSize != FontSize::Pt20 && config.flashFontSize != FontSize::Pt30 && config.flashFontSize != FontSize::Pt40 && config.flashFontSize != FontSize::Pt50 && config.flashFontSize != FontSize::Pt60)) return false;
   for (uint8_t i = 0; i < config.messageCount; ++i) if (config.messages[i].length() > kMaxMessageLength) return false;
+  bool activeThemeSelected = false;
   for (uint8_t i = 0; i < config.quickThemeCount; ++i) {
     if (!isValidTheme(config.quickThemeRotation[i])) return false;
+    if (config.quickThemeRotation[i] == config.theme) activeThemeSelected = true;
     for (uint8_t j = 0; j < i; ++j) if (config.quickThemeRotation[i] == config.quickThemeRotation[j]) return false;
   }
+  if (!activeThemeSelected) return false;
   return
          config.brightness >= kMinimumBrightness && config.brightness <= kMaximumBrightness &&
          (config.orientation == Orientation::PlugFacingRight ||
@@ -47,8 +50,8 @@ bool isValid(const DeviceConfig &config) {
 const String &activeMessage(const DeviceConfig &config) { return config.messages[config.activeMessageIndex]; }
 
 bool isValidTheme(const String &theme) {
-  return theme == "GASLIGHT" || theme == "BADDIE" || theme == "BEST FRIENDS 4EVER" ||
-         theme == "CASH$FLOW" || theme == "BOOBZ" || theme == "IDK IT WAS JUST CUTE";
+  for (const char *supported : kSupportedThemes) if (theme == supported) return true;
+  return false;
 }
 
 }  // namespace device

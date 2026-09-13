@@ -6,7 +6,10 @@ namespace device {
 
 constexpr size_t kMaxMessageLength = 80;
 constexpr uint8_t kMaxMessages = 8;
-constexpr uint8_t kMaxQuickThemes = 3;
+constexpr const char *kSupportedThemes[] = {
+    "GASLIGHT", "BADDIE", "BEST FRIENDS 4EVER", "CASH$FLOW", "BOOBZ", "IDK IT WAS JUST CUTE"};
+constexpr uint8_t kSupportedThemeCount = sizeof(kSupportedThemes) / sizeof(kSupportedThemes[0]);
+constexpr uint8_t kQuickThemeRotationCapacity = kSupportedThemeCount;
 constexpr uint8_t kMinimumBrightness = 10;
 constexpr uint8_t kMaximumBrightness = 100;
 
@@ -19,7 +22,7 @@ struct DeviceConfig {
   uint8_t messageCount;
   uint8_t activeMessageIndex;
   String theme;
-  String quickThemeRotation[kMaxQuickThemes];
+  String quickThemeRotation[kQuickThemeRotationCapacity];
   uint8_t quickThemeCount;
   uint8_t brightness;
   Orientation orientation;

@@ -43,7 +43,7 @@ export function ConfigControls({ config, onChange }: { config: DeviceConfig; onC
       if (rotation.length === 1) return;
       const next = rotation.filter((item) => item !== theme);
       onChange({ quickThemeRotation: next, ...(config.theme === theme ? { theme: next[0] } : {}) });
-    } else if (rotation.length < 3) onChange({ quickThemeRotation: [...rotation, theme], theme });
+    } else onChange({ quickThemeRotation: [...rotation, theme], theme });
   };
   const fontSize = activeFontSize(config);
   const fontIndex = fontSizes.indexOf(fontSize);
@@ -75,7 +75,7 @@ export function ConfigControls({ config, onChange }: { config: DeviceConfig; onC
       : <><Text>Flash speed: {config.flashSpeed}</Text><Slider minimumValue={0} maximumValue={100} step={1} value={config.flashSpeed} onValueChange={(flashSpeed) => onChange({ flashSpeed })} /></>}
 
     <Text style={s.section}>Colors</Text>
-    <Text>Pick up to three colors to rotate between via your Hairclip buttons.</Text>
+    <Text>Pick the colors you want to rotate between via your Hairclip buttons.</Text>
     {themeIds.map((theme) => <Pressable key={theme} onPress={() => toggleQuick(theme)} style={[s.theme, { backgroundColor: themeColors[theme] }, config.quickThemeRotation.includes(theme) && s.selected]}><Text>{theme}</Text>{config.quickThemeRotation.includes(theme) && <Text style={s.check}>✓</Text>}</Pressable>)}
 
     <Text style={s.section}>Settings</Text>
