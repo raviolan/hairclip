@@ -66,6 +66,7 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   GifDecoder visualDecoder_;
   uint16_t visualFrameDelayMs_ = 100;
   bool visualFrameLogged_ = false;
+  bool visualFirstFrameLogged_ = false;
   bool visualErrorLogged_ = false;
 };
 

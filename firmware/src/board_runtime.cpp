@@ -154,6 +154,7 @@ void BoardRuntime::resetVisualTheme(uint32_t nowMs) {
   visualFrameChangedAtMs_ = nowMs;
   visualFrameDelayMs_ = 10;
   visualFrameLogged_ = false;
+  visualFirstFrameLogged_ = false;
   visualErrorLogged_ = false;
   const visual_themes::Asset *asset = visualThemeAsset();
   Serial.println("Theme mode entered");
@@ -163,7 +164,7 @@ void BoardRuntime::resetVisualTheme(uint32_t nowMs) {
   Serial.printf("Asset bytes: %lu\n", static_cast<unsigned long>(asset->gifSize));
   Serial.printf("GIF free heap before canvas: %u\n", ESP.getFreeHeap());
   const bool opened = visualDecoder_.begin(asset);
-  Serial.printf("GIF open: %s\n", opened ? "success" : "failure");
+  Serial.printf("GIF openFLASH: %s\n", opened ? "success" : "failure");
   Serial.printf("GIF canvas allocation: %s\n", visualDecoder_.canvasLocation());
   Serial.printf("GIF canvas bytes: %u\n", static_cast<unsigned>(visualDecoder_.canvasBytes()));
   Serial.printf("GIF free heap while active: %u\n", ESP.getFreeHeap());
@@ -233,10 +234,12 @@ const visual_themes::Asset *BoardRuntime::visualThemeAsset() const {
 void BoardRuntime::drawVisualThemeFrame() {
   if (!spriteReady_) { drawVisualThemeError("SPRITE FAILED"); return; }
   if (!visualDecoder_.renderNext(sprite_, visualFrameDelayMs_)) {
+    if (!visualFirstFrameLogged_) { Serial.printf("GIF first playFrame: failure (%s)\n", visualDecoder_.error()); visualFirstFrameLogged_ = true; }
     if (!visualErrorLogged_) { Serial.printf("GIF decode failed: theme=%s %s\n", config_.activeVisualTheme.c_str(), visualDecoder_.error()); visualErrorLogged_ = true; }
     drawVisualThemeError("GIF DECODE FAILED");
     return;
   }
+  if (!visualFirstFrameLogged_) { Serial.println("GIF first playFrame: success"); visualFirstFrameLogged_ = true; }
   if (!visualFrameLogged_) { Serial.println("GIF frame decoded"); visualFrameLogged_ = true; }
   ++visualFrameIndex_;
 }

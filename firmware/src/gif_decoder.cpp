@@ -83,6 +83,7 @@ bool GifDecoder::begin(const visual_themes::Asset *asset) {
     close();
     return false;
   }
+  Serial.printf("GIF canvas dimensions: %ux%u\n", width_, height_);
 
   canvasBytes_ = static_cast<size_t>(width_) * (height_ + kCanvasLinePadding);
   if (psramFound()) {
@@ -94,27 +95,25 @@ bool GifDecoder::begin(const visual_themes::Asset *asset) {
     if (frameBuffer_) canvasLocation_ = "heap";
   }
   if (!frameBuffer_) {
+    Serial.printf("GIF canvas allocation: failed (%u bytes)\n", static_cast<unsigned>(canvasBytes_));
     setError("GIF canvas allocation failed");
     close();
     return false;
   }
+  Serial.printf("GIF canvas allocation: %s (%u bytes)\n", canvasLocation_, static_cast<unsigned>(canvasBytes_));
   memset(frameBuffer_, 0, canvasBytes_);
   gif_.setFrameBuf(frameBuffer_);
+  Serial.println("GIF setFrameBuf: completed");
   const int drawResult = gif_.setDrawType(GIF_DRAW_COOKED);
+  Serial.printf("GIF cooked draw type: %s\n", drawResult == GIF_SUCCESS ? "success" : "failure");
   if (drawResult != GIF_SUCCESS) {
     setErrorCode(drawResult, "AnimatedGIF cooked mode failed");
     close();
     return false;
   }
 
-  GIFINFO info{};
-  const int infoResult = gif_.getInfo(&info);
-  if (infoResult != GIF_SUCCESS) {
-    setErrorCode(infoResult, "AnimatedGIF getInfo failed");
-    close();
-    return false;
-  }
-  frameCount_ = info.iFrameCount;
+  frameCount_ = asset_->frameCount ? asset_->frameCount : 1;
+  Serial.printf("GIF metadata scan: skipped; catalog frames=%ld\n", static_cast<long>(frameCount_));
   gif_.reset();
   return true;
 }
