@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useFonts } from 'expo-font';
 import { activeFontSize, flashIntervalMs, tickerPixelsPerSecond, type DeviceConfig, type ThemeId } from '../device/config';
 
 export const DEVICE_SCREEN_WIDTH = 320, DEVICE_SCREEN_HEIGHT = 170;
+// Keep preview motion quantized like BoardRuntime::tick(), rather than smoothly
+// interpolating between frames in a way the physical LCD never does.
+const PREVIEW_TICKER_CADENCE_MS = 33;
 
 // This affects only the simulator's emissive LCD approximation. Device colors,
 // theme IDs, persisted configuration, and BLE payloads remain untouched.
@@ -38,7 +41,10 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
   const [width, setWidth] = useState(DEVICE_SCREEN_WIDTH);
   const [textWidth, setTextWidth] = useState(0);
   const [visible, setVisible] = useState(true);
-  const progress = useRef(new Animated.Value(0)).current;
+  const [tickerX, setTickerX] = useState(DEVICE_SCREEN_WIDTH);
+  const tickerXRef = useRef(DEVICE_SCREEN_WIDTH);
+  const tickerTextWidthRef = useRef(0);
+  const lastTickerTickAtRef = useRef(0);
   const message = config.messages[config.activeMessageIndex] ?? '';
   const fontSize = activeFontSize(config);
   const scale = width / DEVICE_SCREEN_WIDTH;
@@ -56,21 +62,33 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
   }, [config.displayMode, config.flashSpeed, fontSize]);
 
   useEffect(() => {
-    progress.stopAnimation();
-    progress.setValue(0);
+    const reset = () => {
+      tickerXRef.current = DEVICE_SCREEN_WIDTH;
+      lastTickerTickAtRef.current = Date.now();
+      setTickerX(DEVICE_SCREEN_WIDTH);
+    };
+    reset();
     if (!loaded || config.displayMode !== 'ticker') return;
-    const pixelsPerSecond = tickerPixelsPerSecond(config.tickerSpeed) * scale;
-    const duration = Math.max(1000, ((width + textWidth) / pixelsPerSecond) * 1000);
-    const animation = Animated.loop(Animated.timing(progress, { toValue: 1, duration, useNativeDriver: true }));
-    animation.start();
-    return () => animation.stop();
-  }, [loaded, width, scale, fontSize, config.tickerSpeed, config.displayMode, progress]);
-
-  const x = progress.interpolate({ inputRange: [0, 1], outputRange: [width, -textWidth] });
+    const pixelsPerSecond = tickerPixelsPerSecond(config.tickerSpeed);
+    const tick = () => {
+      const now = Date.now();
+      const elapsedMilliseconds = now - lastTickerTickAtRef.current;
+      lastTickerTickAtRef.current = now;
+      // Number retains the fractional position, equivalent to the device's Q16
+      // accumulator. Coordinates stay logical until the render transform below.
+      let next = tickerXRef.current - pixelsPerSecond * elapsedMilliseconds / 1000;
+      if (next + tickerTextWidthRef.current < 0) next = DEVICE_SCREEN_WIDTH;
+      tickerXRef.current = next;
+      setTickerX(next);
+    };
+    const interval = setInterval(tick, PREVIEW_TICKER_CADENCE_MS);
+    return () => clearInterval(interval);
+  // Message text is intentionally excluded: typing must not restart the ticker.
+  }, [loaded, width, config.activeMessageIndex, config.displayMode, config.tickerSpeed, config.swipeFontSize, config.orientation]);
   return <View style={styles.frame}>
     <Text style={styles.connector}>{config.orientation === 'plugFacingRight' ? 'USB-C →' : '← USB-C'}</Text>
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={[styles.screen, { backgroundColor: previewThemeColors[config.theme] }]}>
-      {loaded && config.displayMode === 'ticker' && <><View pointerEvents="none" style={styles.swipeMeasurement}><Text onTextLayout={(event) => { const next = event.nativeEvent.lines[0]?.width ?? 0; if (next && Math.abs(next - textWidth) > 0.5) setTextWidth(next); }} style={[styles.swipeText, { fontSize: renderFontSize }]}>{message}</Text></View><Animated.View style={[styles.swipeTrack, { width: textWidth || 10000, transform: [{ translateX: x }, { translateY: -renderFontSize / 2 }] }]}><Text style={[styles.swipeText, { width: textWidth || 10000, fontSize: renderFontSize }]}>{message}</Text></Animated.View></>}
+      {loaded && config.displayMode === 'ticker' && <><View pointerEvents="none" style={styles.swipeMeasurement}><Text onTextLayout={(event) => { const next = event.nativeEvent.lines[0]?.width ?? 0; if (next && Math.abs(next - textWidth) > 0.5) { tickerTextWidthRef.current = next / scale; setTextWidth(next); } }} style={[styles.swipeText, { fontSize: renderFontSize }]}>{message}</Text></View><View style={[styles.swipeTrack, { width: textWidth || 10000, transform: [{ translateX: tickerX * scale }, { translateY: -renderFontSize / 2 }] }]}><Text style={[styles.swipeText, { width: textWidth || 10000, fontSize: renderFontSize }]}>{message}</Text></View></>}
       {loaded && config.displayMode === 'blink' && visible && <FlashMessage key={`${message}:${renderFontSize}`} message={message} fontSize={renderFontSize} lineHeight={flashLineHeight} maxLines={flashMaxLines} width={width} />}
       <View pointerEvents="none" style={[styles.dim, { opacity: Math.pow((100 - config.brightness) / 100, 1.7) }]} />
     </View>
