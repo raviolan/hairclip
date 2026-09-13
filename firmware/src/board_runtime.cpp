@@ -91,12 +91,8 @@ void BoardRuntime::render(const device::DeviceConfig &config) {
 void BoardRuntime::tick(uint32_t nowMs) {
   if (!displayReady_ || !spriteReady_) return;
   if (config_.contentMode == device::ContentMode::VisualTheme) {
-    const visual_themes::Asset *asset = visualThemeAsset();
-    if (!asset) return;
-    const uint16_t delay = pgm_read_word(&asset->delaysMs[visualFrameIndex_]);
-    if (nowMs - visualFrameChangedAtMs_ < delay) return;
+    if (nowMs - visualFrameChangedAtMs_ < visualFrameDelayMs_) return;
     visualFrameChangedAtMs_ = nowMs;
-    visualFrameIndex_ = static_cast<uint16_t>((visualFrameIndex_ + 1) % asset->frameCount);
     drawVisualThemeFrame();
     return;
   }
@@ -151,7 +147,20 @@ void BoardRuntime::resetTicker(uint32_t nowMs) {
 void BoardRuntime::resetVisualTheme(uint32_t nowMs) {
   visualFrameIndex_ = 0;
   visualFrameChangedAtMs_ = nowMs;
-  Serial.printf("Visual theme activated: %s\n", config_.activeVisualTheme.c_str());
+  visualFrameDelayMs_ = 10;
+  visualFrameLogged_ = false;
+  visualErrorLogged_ = false;
+  const visual_themes::Asset *asset = visualThemeAsset();
+  Serial.println("Theme mode entered");
+  Serial.printf("Visual theme ID: %s\n", config_.activeVisualTheme.c_str());
+  Serial.printf("Catalog match: %s\n", asset ? "yes" : "no");
+  if (!asset) { Serial.printf("Visual theme lookup failed: %s\n", config_.activeVisualTheme.c_str()); drawVisualThemeError("LOOKUP FAILED"); return; }
+  Serial.printf("Asset bytes: %lu\n", static_cast<unsigned long>(asset->gifSize));
+  const bool opened = visualDecoder_.begin(asset);
+  Serial.printf("GIF open: %s\n", opened ? "success" : "failure");
+  if (!opened) { Serial.printf("GIF decoder open failed: %s (%s)\n", config_.activeVisualTheme.c_str(), visualDecoder_.error()); drawVisualThemeError("GIF OPEN FAILED"); return; }
+  Serial.printf("GIF dimensions: %ux%u\n", visualDecoder_.width(), visualDecoder_.height());
+  drawVisualThemeFrame();
 }
 
 void BoardRuntime::drawTickerFrame() {
@@ -212,24 +221,32 @@ const visual_themes::Asset *BoardRuntime::visualThemeAsset() const {
 }
 
 void BoardRuntime::drawVisualThemeFrame() {
-  const visual_themes::Asset *asset = visualThemeAsset();
-  if (!asset) return;
-  constexpr uint16_t sourceWidth = 64;
-  constexpr uint16_t sourceHeight = 34;
-  constexpr uint16_t scale = 5;
-  const uint32_t frameOffset = static_cast<uint32_t>(visualFrameIndex_) * sourceWidth * sourceHeight;
-  uint16_t line[kDisplayWidth];
-  for (uint16_t y = 0; y < sourceHeight; ++y) {
-    for (uint16_t x = 0; x < sourceWidth; ++x) {
-      const uint8_t value = pgm_read_byte(asset->pixels + frameOffset + y * sourceWidth + x);
-      const uint16_t r = ((value >> 5) & 0x07) * 255 / 7;
-      const uint16_t g = ((value >> 2) & 0x07) * 255 / 7;
-      const uint16_t b = (value & 0x03) * 255 / 3;
-      const uint16_t color = static_cast<uint16_t>(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-      for (uint16_t sx = 0; sx < scale; ++sx) line[x * scale + sx] = color;
-    }
-    for (uint16_t sy = 0; sy < scale; ++sy) sprite_.pushImage(0, y * scale + sy, kDisplayWidth, 1, line);
+  if (!spriteReady_) { drawVisualThemeError("SPRITE FAILED"); return; }
+  if (!visualDecoder_.renderNext(sprite_, visualFrameDelayMs_)) {
+    if (!visualErrorLogged_) { Serial.printf("GIF frame decode failed: %s\n", visualDecoder_.error()); visualErrorLogged_ = true; }
+    drawVisualThemeError("GIF DECODE FAILED");
+    return;
   }
+  if (!visualFrameLogged_) { Serial.println("GIF frame decoded"); visualFrameLogged_ = true; }
+  ++visualFrameIndex_;
+}
+
+void BoardRuntime::drawVisualThemeError(const char *reason) {
+  if (!spriteReady_) {
+    display_.fillScreen(TFT_BLACK);
+    display_.setFont(&hairclip::fonts::PressStart2P20);
+    display_.setTextColor(TFT_WHITE, TFT_BLACK);
+    display_.setTextDatum(lgfx::middle_center);
+    display_.drawString("THEME ERROR", kDisplayWidth / 2, kDisplayHeight / 2 - 12);
+    display_.drawString(reason, kDisplayWidth / 2, kDisplayHeight / 2 + 16);
+    return;
+  }
+  sprite_.fillScreen(TFT_BLACK);
+  sprite_.setFont(&hairclip::fonts::PressStart2P20);
+  sprite_.setTextColor(TFT_WHITE, TFT_BLACK);
+  sprite_.setTextDatum(lgfx::middle_center);
+  sprite_.drawString("THEME ERROR", kDisplayWidth / 2, kDisplayHeight / 2 - 12);
+  sprite_.drawString(reason, kDisplayWidth / 2, kDisplayHeight / 2 + 16);
   sprite_.pushSprite(0, 0);
 }
 

@@ -3,6 +3,7 @@
 #include "hardware/t_display_s3_display.h"
 #include "input/input_source.h"
 #include "render/renderer.h"
+#include "hardware/gif_decoder.h"
 
 namespace hardware {
 
@@ -38,6 +39,7 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   void drawBlinkFrame();
   void drawColorFlashFrame();
   void drawVisualThemeFrame();
+  void drawVisualThemeError(const char *reason);
   const visual_themes::Asset *visualThemeAsset() const;
   const lgfx::GFXfont *messageFont() const;
   uint16_t tickerPixelsPerSecond() const;
@@ -61,6 +63,10 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   bool displayReady_ = false;
   uint16_t visualFrameIndex_ = 0;
   uint32_t visualFrameChangedAtMs_ = 0;
+  GifDecoder visualDecoder_;
+  uint16_t visualFrameDelayMs_ = 100;
+  bool visualFrameLogged_ = false;
+  bool visualErrorLogged_ = false;
 };
 
 }  // namespace hardware

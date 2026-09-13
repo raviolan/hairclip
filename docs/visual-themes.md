@@ -7,6 +7,10 @@ content-based IDs and the checked-in inventory are generated with:
 python3 firmware/tools/generate_visual_themes.py
 ```
 
+`pio run` invokes the same generator through the PlatformIO pre-build hook, so
+adding or removing a kebab-case `.gif` in `assets/gif/` is enough; no catalog or
+firmware source editing is required.
+
 The generator writes the development inventory to
 `generated/visual-themes/visual-themes.json`, companion preview GIFs and catalog
 metadata to `companion/assets/visualThemes/` and
@@ -15,11 +19,13 @@ metadata to `companion/assets/visualThemes/` and
 update the mapping in the generator when a friendly name is needed, run it, then
 rebuild both targets.
 
-To keep all 11 built-ins within the ESP32-S3 flash budget, each source frame is
-converted to an indexed RGB332 frame at 64×34 (nearest-neighbor expansion to the
-device's 320×170 display). Frame order, delays, looping, and source dimensions are
-retained in the manifest. Firmware renders only the active theme, one scanline at a
-time, so it does not decode all frames into RAM. The generated firmware payload is
-approximately 1.98 MiB; companion previews use the same adapted 64×34 composition.
+To keep all 11 built-ins within the ESP32-S3 flash budget, the generator preserves
+the prepared 320×170 screen pixels and source palette, then samples animation
+frequency per theme where needed (durations are accumulated). Frames are stored as
+compressed, fully composited GIF data; the firmware decodes only the active theme
+into the existing sprite and converts palette RGB directly to RGB565. No RGB332 or
+64×34 intermediate is used. The current generated device payload is about 4.20 MiB;
+the manifest records each theme's output dimensions, frame count, timing, and
+optimization strategy. Companion previews use the same generated GIFs.
 
 BLE configuration carries only the visual-theme IDs and rotation, never GIF bytes.
