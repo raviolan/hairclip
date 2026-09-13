@@ -17,6 +17,9 @@ DeviceConfig defaultConfig() {
   config.displayMode = DisplayMode::Ticker;
   config.fontSize = FontSize::Pt30;
   config.tickerSpeed = 50;
+  config.swipeFontSize = FontSize::Pt30;
+  config.flashFontSize = FontSize::Pt30;
+  config.flashSpeed = 50;
   return config;
 }
 
@@ -25,8 +28,11 @@ bool isValid(const DeviceConfig &config) {
       config.activeMessageIndex >= config.messageCount || config.quickThemeCount == 0 ||
       config.quickThemeCount > kMaxQuickThemes || !isValidTheme(config.theme) ||
       config.tickerSpeed > 100 ||
+      config.flashSpeed > 100 ||
       (config.displayMode != DisplayMode::Ticker && config.displayMode != DisplayMode::Blink) ||
-      (config.fontSize != FontSize::Pt20 && config.fontSize != FontSize::Pt30 && config.fontSize != FontSize::Pt40)) return false;
+      (config.fontSize != FontSize::Pt20 && config.fontSize != FontSize::Pt30 && config.fontSize != FontSize::Pt40) ||
+      (config.swipeFontSize != FontSize::Pt20 && config.swipeFontSize != FontSize::Pt30 && config.swipeFontSize != FontSize::Pt40) ||
+      (config.flashFontSize != FontSize::Pt20 && config.flashFontSize != FontSize::Pt30 && config.flashFontSize != FontSize::Pt40)) return false;
   for (uint8_t i = 0; i < config.messageCount; ++i) if (config.messages[i].length() > kMaxMessageLength) return false;
   for (uint8_t i = 0; i < config.quickThemeCount; ++i) {
     if (!isValidTheme(config.quickThemeRotation[i])) return false;

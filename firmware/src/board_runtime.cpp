@@ -64,9 +64,12 @@ uint32_t BoardRuntime::pressCount(input::InputEvent event) const {
 void BoardRuntime::render(const device::DeviceConfig &config) {
   if (!displayReady_) return;
   const bool orientationChanged = config.orientation != config_.orientation;
+  const device::FontSize nextFont = config.displayMode == device::DisplayMode::Ticker ? config.swipeFontSize : config.flashFontSize;
+  const device::FontSize previousFont = config_.displayMode == device::DisplayMode::Ticker ? config_.swipeFontSize : config_.flashFontSize;
   const bool layoutChanged = orientationChanged || device::activeMessage(config) != device::activeMessage(config_) ||
-      config.fontSize != config_.fontSize || config.displayMode != config_.displayMode ||
-      config.tickerSpeed != config_.tickerSpeed;
+      nextFont != previousFont || config.displayMode != config_.displayMode ||
+      (config.displayMode == device::DisplayMode::Ticker && config.tickerSpeed != config_.tickerSpeed) ||
+      (config.displayMode == device::DisplayMode::Blink && config.flashSpeed != config_.flashSpeed);
   config_ = config;
   display_.setBrightness(brightnessToPwm(config_.brightness));
   if (orientationChanged) display_.setRotation(config_.orientation == device::Orientation::PlugFacingRight ? 1 : 3);
@@ -79,7 +82,7 @@ void BoardRuntime::tick(uint32_t nowMs) {
   const uint32_t elapsed = nowMs - lastFrameMs_;
   lastFrameMs_ = nowMs;
   if (config_.displayMode == device::DisplayMode::Blink) {
-    if (nowMs - blinkChangedAtMs_ >= kBlinkIntervalMs) { blinkVisible_ = !blinkVisible_; blinkChangedAtMs_ = nowMs; drawTickerFrame(); }
+    if (nowMs - blinkChangedAtMs_ >= blinkIntervalMs()) { blinkVisible_ = !blinkVisible_; blinkChangedAtMs_ = nowMs; drawTickerFrame(); }
     return;
   }
   tickerX_ -= max<int32_t>(1, (tickerPixelsPerSecond() * elapsed) / 1000);
@@ -149,14 +152,17 @@ void BoardRuntime::drawBlinkFrame() {
 }
 
 const lgfx::GFXfont *BoardRuntime::messageFont() const {
-  if (config_.fontSize == device::FontSize::Pt20) return &hairclip::fonts::PressStart2P20;
-  if (config_.fontSize == device::FontSize::Pt40) return &hairclip::fonts::PressStart2P40;
+  const device::FontSize fontSize = config_.displayMode == device::DisplayMode::Ticker ? config_.swipeFontSize : config_.flashFontSize;
+  if (fontSize == device::FontSize::Pt20) return &hairclip::fonts::PressStart2P20;
+  if (fontSize == device::FontSize::Pt40) return &hairclip::fonts::PressStart2P40;
   return &hairclip::fonts::PressStart2P30;
 }
 
 uint16_t BoardRuntime::tickerPixelsPerSecond() const {
   return kTickerMinPixelsPerSecond + ((kTickerMaxPixelsPerSecond - kTickerMinPixelsPerSecond) * config_.tickerSpeed + 50) / 100;
 }
+
+uint32_t BoardRuntime::blinkIntervalMs() const { return 1000 - config_.flashSpeed * 8; }
 
 uint32_t BoardRuntime::themeColor(const String &theme) const {
   if (theme == "BADDIE") return 0xB4DD13;

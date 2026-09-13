@@ -24,8 +24,12 @@ struct DeviceConfig {
   uint8_t brightness;
   Orientation orientation;
   DisplayMode displayMode;
+  // Legacy fields remain on the wire for compatibility and represent Swipe settings.
   FontSize fontSize;
   uint8_t tickerSpeed;
+  FontSize swipeFontSize;
+  FontSize flashFontSize;
+  uint8_t flashSpeed;
 };
 
 DeviceConfig defaultConfig();

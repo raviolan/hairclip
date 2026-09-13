@@ -35,6 +35,7 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   void drawBlinkFrame();
   const lgfx::GFXfont *messageFont() const;
   uint16_t tickerPixelsPerSecond() const;
+  uint32_t blinkIntervalMs() const;
   uint32_t themeColor(const String &theme) const;
   static uint8_t brightnessToPwm(uint8_t percent);
 

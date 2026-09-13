@@ -13,6 +13,7 @@ const storageKey = 'hairclip.simulator-config.v1';
 export class SimulatorController implements DeviceConfigController {
   private config: DeviceConfig = defaultDeviceConfig;
   private listeners = new Set<ConfigListener>();
+  private persistence = Promise.resolve();
 
   async load(): Promise<DeviceConfig> {
     try {
@@ -28,13 +29,13 @@ export class SimulatorController implements DeviceConfigController {
   async update(change: Partial<DeviceConfig>): Promise<void> {
     const next = { ...this.config, ...change };
     if (!isDeviceConfig(next)) return;
-    this.config = next;
+    this.config = coerceDeviceConfig(next);
     this.listeners.forEach((listener) => listener(this.config));
-    try {
-      await AsyncStorage.setItem(storageKey, JSON.stringify(this.config));
-    } catch {
+    const snapshot = JSON.stringify(this.config);
+    this.persistence = this.persistence.then(() => AsyncStorage.setItem(storageKey, snapshot)).catch(() => {
       // A simulator remains usable if local persistence is unavailable.
-    }
+    });
+    await this.persistence;
   }
 
   observe(listener: ConfigListener): () => void {
