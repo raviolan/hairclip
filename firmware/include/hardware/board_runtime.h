@@ -29,10 +29,13 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
     uint32_t pressedAtMs;
     uint32_t pressCount;
     bool longPressSent;
+    input::InputEvent pressedEvent;
   };
 
   void pollButton(Button &button);
   input::InputEvent logicalEvent(RawButton raw, bool pressed) const;
+  static String normalizeDisplayText(const String &text);
+  String displayMessage() const;
   void resetTicker(uint32_t nowMs);
   void resetVisualTheme(uint32_t nowMs);
   void closeVisualTheme();

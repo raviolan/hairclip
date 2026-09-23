@@ -8,6 +8,7 @@ enum class InputEvent {
   None,
   Button1Pressed,
   Button1Released,
+  Button1LongPressed,
   Button2Pressed,
   Button2Released,
   Button2LongPressed,

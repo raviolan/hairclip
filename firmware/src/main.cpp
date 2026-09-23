@@ -21,6 +21,7 @@ void setup() {
 }
 
 void loop() {
+  static bool button1LongHandled = false;
   static bool button2LongHandled = false;
   board.tick(millis());
   board.poll();
@@ -32,6 +33,19 @@ void loop() {
   bool configurationChanged = false;
   switch (event) {
     case input::InputEvent::Button1Pressed:
+      break;
+    case input::InputEvent::Button1LongPressed:
+      next.orientation = next.orientation == device::Orientation::PlugFacingRight
+                             ? device::Orientation::PlugFacingLeft
+                             : device::Orientation::PlugFacingRight;
+      configStore.update(next);
+      button1LongHandled = true;
+      Serial.printf("Button 1 long: orientation=%s\n",
+                    next.orientation == device::Orientation::PlugFacingRight ? "plugFacingRight" : "plugFacingLeft");
+      configurationChanged = true;
+      break;
+    case input::InputEvent::Button1Released:
+      if (button1LongHandled) { button1LongHandled = false; break; }
       if (next.contentMode == device::ContentMode::Text) {
         next.activeMessageIndex = (next.activeMessageIndex + 1) % next.messageCount;
         configStore.update(next);
@@ -64,8 +78,6 @@ void loop() {
         Serial.printf("Button 2: visualTheme=%s\n", next.activeVisualTheme.c_str());
       }
       configurationChanged = true;
-      break;
-    case input::InputEvent::Button1Released:
       break;
     case input::InputEvent::None:
       return;

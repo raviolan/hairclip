@@ -16,13 +16,51 @@ constexpr uint8_t kButtonActiveLevel = LOW;
 constexpr uint16_t kDisplayWidth = hardware::TDisplayS3Display::kLandscapeWidth;
 constexpr uint16_t kDisplayHeight = hardware::TDisplayS3Display::kLandscapeHeight;
 constexpr uint32_t kDebounceMs = 30;
-constexpr uint32_t kButton2LongPressMs = 800;
+constexpr uint32_t kButtonLongPressMs = 800;
 constexpr uint32_t kFrameIntervalMs = 33;
 constexpr uint16_t kSwipeMinPixelsPerSecond = 18;
 constexpr uint16_t kSwipeMaxPixelsPerSecond = 180;
 constexpr uint16_t kSwipeSpeedMaximum = 200;
 constexpr uint32_t kBlinkIntervalMs = 600;
 constexpr char kEmptyMessage[] = "-";
+
+#if defined(HAIRCLIP_TEXT_DIAGNOSTICS)
+void logTextBytes(const char *label, const String &text) {
+  Serial.printf("TEXT DIAG %s bytes:", label);
+  for (size_t index = 0; index < text.length(); ++index)
+    Serial.printf(" %02X", static_cast<uint8_t>(text[index]));
+  Serial.println();
+}
+
+void logApostropheGlyph(const lgfx::GFXfont *font) {
+  constexpr uint16_t codepoint = 0x27;
+  const uint16_t first = pgm_read_word(&font->first);
+  const uint16_t last = pgm_read_word(&font->last);
+  if (codepoint < first || codepoint > last) {
+    Serial.printf("TEXT DIAG U+0027 outside range U+%04X..U+%04X\n", first, last);
+    return;
+  }
+  const uint16_t index = codepoint - first;
+  const lgfx::GFXglyph *glyphs = reinterpret_cast<const lgfx::GFXglyph *>(pgm_read_ptr(&font->glyph));
+  const lgfx::GFXglyph *glyph = &glyphs[index];
+  const uint32_t offset = pgm_read_dword(&glyph->bitmapOffset);
+  const uint8_t width = pgm_read_byte(&glyph->width);
+  const uint8_t height = pgm_read_byte(&glyph->height);
+  const uint8_t advance = pgm_read_byte(&glyph->xAdvance);
+  const int8_t xOffset = static_cast<int8_t>(pgm_read_byte(&glyph->xOffset));
+  const int8_t yOffset = static_cast<int8_t>(pgm_read_byte(&glyph->yOffset));
+  const uint8_t *bitmap = reinterpret_cast<const uint8_t *>(pgm_read_ptr(&font->bitmap)) + offset;
+  const size_t byteCount = (static_cast<size_t>(width) * height + 7) / 8;
+  size_t setBits = 0;
+  for (size_t byteIndex = 0; byteIndex < byteCount; ++byteIndex) {
+    uint8_t value = pgm_read_byte(bitmap + byteIndex);
+    while (value) { setBits += value & 1; value >>= 1; }
+  }
+  Serial.printf("TEXT DIAG U+0027 index=%u offset=%lu size=%ux%u xy=%d,%d advance=%u setBits=%u\n",
+                index, static_cast<unsigned long>(offset), width, height, xOffset, yOffset,
+                advance, static_cast<unsigned>(setBits));
+}
+#endif
 }  // namespace
 
 namespace hardware {
@@ -36,15 +74,34 @@ void BoardRuntime::begin() {
   pinMode(kUpperButtonGpio, INPUT_PULLUP);
   const uint32_t now = millis();
   lowerButton_ = {RawButton::LowerGpio0, kLowerButtonGpio, digitalRead(kLowerButtonGpio) == kButtonActiveLevel,
-              digitalRead(kLowerButtonGpio) == kButtonActiveLevel, now, now, 0, false};
+              digitalRead(kLowerButtonGpio) == kButtonActiveLevel, now, now, 0, false, input::InputEvent::None};
   upperButton_ = {RawButton::UpperGpio14, kUpperButtonGpio, digitalRead(kUpperButtonGpio) == kButtonActiveLevel,
-              digitalRead(kUpperButtonGpio) == kButtonActiveLevel, now, now, 0, false};
+              digitalRead(kUpperButtonGpio) == kButtonActiveLevel, now, now, 0, false, input::InputEvent::None};
   displayReady_ = display_.beginLandscape(255);
   if (!displayReady_) { Serial.println("Display initialization failed"); return; }
   Serial.printf("Display initialized: %u x %u\n", display_.width(), display_.height());
   sprite_.setColorDepth(16);
   spriteReady_ = sprite_.createSprite(kDisplayWidth, kDisplayHeight) != nullptr;
   if (!spriteReady_) Serial.println("Ticker sprite allocation failed");
+#if defined(HAIRCLIP_TEXT_DIAGNOSTICS)
+  if (spriteReady_) {
+    const String firstTest = "DON'T";
+    const String secondTest = "'TEST'";
+    logTextBytes("hardcoded-1", firstTest);
+    logTextBytes("hardcoded-2", secondTest);
+    logApostropheGlyph(&hairclip::fonts::PressStart2P30);
+    sprite_.fillScreen(TFT_WHITE);
+    sprite_.setFont(&hairclip::fonts::PressStart2P30);
+    sprite_.setTextColor(TFT_BLACK, TFT_WHITE);
+    sprite_.setTextDatum(lgfx::top_left);
+    Serial.printf("TEXT DIAG hardcoded widths=%d,%d drawn=%u,%u\n",
+                  sprite_.textWidth(firstTest), sprite_.textWidth(secondTest),
+                  static_cast<unsigned>(sprite_.drawString(firstTest, 10, 35)),
+                  static_cast<unsigned>(sprite_.drawString(secondTest, 10, 95)));
+    sprite_.pushSprite(0, 0);
+    delay(5000);
+  }
+#endif
   resetTicker(now);
 }
 
@@ -127,16 +184,31 @@ void BoardRuntime::pollButton(Button &button) {
   const uint32_t now = millis();
   if (rawPressed != button.rawPressed) { button.rawPressed = rawPressed; button.changedAtMs = now; }
   if (button.rawPressed == button.stablePressed) {
-    if (button.stablePressed && !button.longPressSent && now - button.pressedAtMs >= kButton2LongPressMs && logicalEvent(button.raw, true) == input::InputEvent::Button2Pressed) {
+    if (button.stablePressed && !button.longPressSent && button.pressedEvent != input::InputEvent::None &&
+        now - button.pressedAtMs >= kButtonLongPressMs) {
       button.longPressSent = true;
-      pendingEvent_ = input::InputEvent::Button2LongPressed;
+      pendingEvent_ = button.pressedEvent == input::InputEvent::Button1Pressed
+                          ? input::InputEvent::Button1LongPressed
+                          : input::InputEvent::Button2LongPressed;
     }
     return;
   }
   if (now - button.changedAtMs < kDebounceMs) return;
   button.stablePressed = button.rawPressed;
-  if (button.stablePressed) { ++button.pressCount; button.pressedAtMs = now; button.longPressSent = false; }
-  pendingEvent_ = logicalEvent(button.raw, button.stablePressed);
+  if (button.stablePressed) {
+    ++button.pressCount;
+    button.pressedAtMs = now;
+    button.longPressSent = false;
+    button.pressedEvent = logicalEvent(button.raw, true);
+    pendingEvent_ = button.pressedEvent;
+    return;
+  }
+  pendingEvent_ = button.pressedEvent == input::InputEvent::Button1Pressed
+                      ? input::InputEvent::Button1Released
+                      : button.pressedEvent == input::InputEvent::Button2Pressed
+                            ? input::InputEvent::Button2Released
+                            : input::InputEvent::None;
+  button.pressedEvent = input::InputEvent::None;
 }
 
 input::InputEvent BoardRuntime::logicalEvent(RawButton raw, bool pressed) const {
@@ -147,7 +219,12 @@ input::InputEvent BoardRuntime::logicalEvent(RawButton raw, bool pressed) const 
 }
 
 void BoardRuntime::resetTicker(uint32_t nowMs) {
-  const String message = device::activeMessage(config_).isEmpty() ? String(kEmptyMessage) : device::activeMessage(config_);
+  const String rawMessage = device::activeMessage(config_).isEmpty() ? String(kEmptyMessage) : device::activeMessage(config_);
+  const String message = normalizeDisplayText(rawMessage);
+#if defined(HAIRCLIP_TEXT_DIAGNOSTICS)
+  logTextBytes("active-message", rawMessage);
+  logTextBytes("display-message", message);
+#endif
   blinkVisible_ = true;
   blinkChangedAtMs_ = nowMs;
   if (config_.displayMode == device::DisplayMode::Blink && config_.flashType == device::FlashType::Text && config_.textFlashMode == device::TextFlashMode::Brainwash) resetBrainwash();
@@ -208,7 +285,7 @@ void BoardRuntime::drawTickerFrame() {
     else drawBlinkFrame();
     return;
   }
-  const String message = device::activeMessage(config_).isEmpty() ? String(kEmptyMessage) : device::activeMessage(config_);
+  const String message = displayMessage();
   const uint32_t color = themeColor(config_.theme);
   sprite_.fillScreen(color);
   sprite_.setFont(messageFont());
@@ -222,7 +299,7 @@ void BoardRuntime::drawBlinkFrame() {
   const uint32_t color = themeColor(config_.theme);
   sprite_.fillScreen(color);
   if (blinkVisible_) {
-    const String message = device::activeMessage(config_).isEmpty() ? String(kEmptyMessage) : device::activeMessage(config_);
+    const String message = displayMessage();
     sprite_.setFont(messageFont()); sprite_.setTextColor(TFT_BLACK, color); sprite_.setTextDatum(lgfx::middle_center);
     if (config_.textFlashMode == device::TextFlashMode::Brainwash) {
       if (brainwashTokenCount_ == 0) resetBrainwash();
@@ -259,8 +336,7 @@ void BoardRuntime::drawBlinkFrame() {
 }
 
 void BoardRuntime::resetBrainwash() {
-  brainwashMessage_ = device::activeMessage(config_);
-  if (brainwashMessage_.isEmpty()) brainwashMessage_ = kEmptyMessage;
+  brainwashMessage_ = displayMessage();
   brainwashTokenCount_ = 0;
   brainwashTokenIndex_ = 0;
   size_t index = 0;
@@ -273,6 +349,30 @@ void BoardRuntime::resetBrainwash() {
     brainwashTokenEnds_[brainwashTokenCount_] = static_cast<uint8_t>(index);
     ++brainwashTokenCount_;
   }
+}
+
+String BoardRuntime::normalizeDisplayText(const String &text) {
+  String normalized;
+  normalized.reserve(text.length());
+  for (size_t index = 0; index < text.length(); ++index) {
+    const uint8_t first = static_cast<uint8_t>(text[index]);
+    if (first == 0xE2 && index + 2 < text.length() &&
+        static_cast<uint8_t>(text[index + 1]) == 0x80) {
+      const uint8_t third = static_cast<uint8_t>(text[index + 2]);
+      if (third == 0x98 || third == 0x99) {
+        normalized += '\'';
+        index += 2;
+        continue;
+      }
+    }
+    normalized += text[index];
+  }
+  return normalized;
+}
+
+String BoardRuntime::displayMessage() const {
+  const String &message = device::activeMessage(config_);
+  return normalizeDisplayText(message.isEmpty() ? String(kEmptyMessage) : message);
 }
 
 void BoardRuntime::advanceBrainwashToken() {
