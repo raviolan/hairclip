@@ -42,6 +42,9 @@ void GifDecoder::close() {
   canvasLocation_ = "failed";
   hasPresentedFrame_ = false;
   frameCount_ = 0;
+  width_ = 0;
+  height_ = 0;
+  asset_ = nullptr;
   sprite_ = nullptr;
   frameDiagnosticLogged_ = false;
   restartPending_ = false;
@@ -66,7 +69,7 @@ bool GifDecoder::begin(const visual_themes::Asset *asset) {
   error_[0] = '\0';
 
   if (!asset_) { setError("missing asset"); return false; }
-  if (!asset_->gifData || !asset_->gifSize) { setError("empty embedded GIF"); return false; }
+  if (!asset_->gifData || !asset_->gifSize) { setError("empty embedded GIF"); close(); return false; }
   const uint8_t s0 = pgm_read_byte(asset_->gifData);
   const uint8_t s1 = pgm_read_byte(asset_->gifData + 1);
   const uint8_t s2 = pgm_read_byte(asset_->gifData + 2);
@@ -75,6 +78,7 @@ bool GifDecoder::begin(const visual_themes::Asset *asset) {
   const uint8_t s5 = pgm_read_byte(asset_->gifData + 5);
   if (s0 != 'G' || s1 != 'I' || s2 != 'F' || ((s3 != '8') || (s4 != '7' && s4 != '9') || s5 != 'a')) {
     setError("invalid GIF87a/GIF89a signature");
+    close();
     return false;
   }
 
@@ -83,6 +87,10 @@ bool GifDecoder::begin(const visual_themes::Asset *asset) {
   const int openResult = gif_.openFLASH(const_cast<uint8_t *>(asset_->gifData), static_cast<int>(asset_->gifSize), callback);
   if (!openResult) {
     setErrorCode(gif_.getLastError(), "AnimatedGIF openFLASH failed");
+    gif_.close();
+    asset_ = nullptr;
+    width_ = 0;
+    height_ = 0;
     return false;
   }
   opened_ = true;

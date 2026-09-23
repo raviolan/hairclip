@@ -35,6 +35,7 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   input::InputEvent logicalEvent(RawButton raw, bool pressed) const;
   void resetTicker(uint32_t nowMs);
   void resetVisualTheme(uint32_t nowMs);
+  void closeVisualTheme();
   void drawTickerFrame();
   void drawBlinkFrame();
   void drawColorFlashFrame();

@@ -67,28 +67,29 @@ uint32_t BoardRuntime::pressCount(input::InputEvent event) const {
 
 void BoardRuntime::render(const device::DeviceConfig &config) {
   if (!displayReady_) return;
+  const bool wasVisualTheme = config_.contentMode == device::ContentMode::VisualTheme;
+  const bool willBeVisualTheme = config.contentMode == device::ContentMode::VisualTheme;
   const bool orientationChanged = config.orientation != config_.orientation;
   const device::FontSize nextFont = config.displayMode == device::DisplayMode::Ticker ? config.swipeFontSize : config.flashFontSize;
   const device::FontSize previousFont = config_.displayMode == device::DisplayMode::Ticker ? config_.swipeFontSize : config_.flashFontSize;
-  const bool layoutChanged = orientationChanged || device::activeMessage(config) != device::activeMessage(config_) ||
+  const bool textLayoutChanged = orientationChanged || device::activeMessage(config) != device::activeMessage(config_) ||
       nextFont != previousFont || config.displayMode != config_.displayMode ||
       (config.displayMode == device::DisplayMode::Ticker && config.tickerSpeed != config_.tickerSpeed) ||
       (config.displayMode == device::DisplayMode::Blink && (config.flashSpeed != config_.flashSpeed ||
           config.flashType != config_.flashType || config.flashColorA != config_.flashColorA ||
           config.flashColorB != config_.flashColorB ||
           (config.flashType == device::FlashType::Text && config.textFlashMode != config_.textFlashMode))) ||
-      config.contentMode != config_.contentMode || config.activeVisualTheme != config_.activeVisualTheme;
+      config.contentMode != config_.contentMode;
+  const bool visualThemeChanged = config.activeVisualTheme != config_.activeVisualTheme;
   config_ = config;
   display_.setBrightness(brightnessToPwm(config_.brightness));
   if (orientationChanged) display_.setRotation(config_.orientation == device::Orientation::PlugFacingRight ? 1 : 3);
-  bool visualThemeReset = false;
-  if (layoutChanged) {
-    if (config_.contentMode == device::ContentMode::VisualTheme) { resetVisualTheme(millis()); visualThemeReset = true; }
-    else resetTicker(millis());
-  }
-  if (config_.contentMode == device::ContentMode::VisualTheme) {
-    if (!visualThemeReset) drawVisualThemeFrame();
+  if (wasVisualTheme && !willBeVisualTheme) closeVisualTheme();
+  if (willBeVisualTheme) {
+    if (!wasVisualTheme || visualThemeChanged) resetVisualTheme(millis());
+    else drawVisualThemeFrame();
   } else {
+    if (textLayoutChanged) resetTicker(millis());
     drawTickerFrame();
   }
 }
@@ -159,6 +160,9 @@ void BoardRuntime::resetTicker(uint32_t nowMs) {
 }
 
 void BoardRuntime::resetVisualTheme(uint32_t nowMs) {
+  // Switching themes and retrying a failed theme both start from a completely
+  // closed decoder so no cooked canvas or flash pointer survives the change.
+  visualDecoder_.close();
   visualFrameIndex_ = 0;
   visualFrameChangedAtMs_ = nowMs;
   visualFrameDelayMs_ = 10;
@@ -172,16 +176,29 @@ void BoardRuntime::resetVisualTheme(uint32_t nowMs) {
   if (!asset) { Serial.printf("Visual theme lookup failed: %s\n", config_.activeVisualTheme.c_str()); drawVisualThemeError("LOOKUP FAILED"); return; }
   Serial.printf("Asset bytes: %lu\n", static_cast<unsigned long>(asset->gifSize));
   Serial.printf("GIF render path: %s\n", visualDecoder_.renderPath());
+#if defined(HAIRCLIP_GIF_DIAGNOSTICS)
   Serial.printf("GIF free heap before canvas: %u\n", ESP.getFreeHeap());
+#endif
   const bool opened = visualDecoder_.begin(asset);
   Serial.printf("GIF openFLASH: %s\n", opened ? "success" : "failure");
   Serial.printf("GIF canvas allocation: %s\n", visualDecoder_.canvasLocation());
   Serial.printf("GIF canvas bytes: %u\n", static_cast<unsigned>(visualDecoder_.canvasBytes()));
+#if defined(HAIRCLIP_GIF_DIAGNOSTICS)
   Serial.printf("GIF free heap while active: %u\n", ESP.getFreeHeap());
+#endif
   if (!opened) { Serial.printf("GIF decoder open failed: %s (%s)\n", config_.activeVisualTheme.c_str(), visualDecoder_.error()); drawVisualThemeError("GIF OPEN FAILED"); return; }
   Serial.printf("GIF dimensions: %ux%u\n", visualDecoder_.width(), visualDecoder_.height());
   sprite_.fillScreen(TFT_BLACK);
   drawVisualThemeFrame();
+}
+
+void BoardRuntime::closeVisualTheme() {
+  visualDecoder_.close();
+  visualFrameIndex_ = 0;
+  visualFrameDelayMs_ = 100;
+#if defined(HAIRCLIP_GIF_DIAGNOSTICS)
+  Serial.printf("GIF free heap after close: %u\n", ESP.getFreeHeap());
+#endif
 }
 
 void BoardRuntime::drawTickerFrame() {
