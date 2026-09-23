@@ -72,3 +72,23 @@ deep-sleep messages, and measure idle current separately if needed.
 ## BLE companion testing
 
 BLE requires the iPhone Expo Development Build—not Expo Go, web, or the iOS simulator. Start it with `cd companion && npx expo start --dev-client --lan`. Rebuild with `npx expo run:ios --device` only after native dependency or app configuration changes. Flash Hairclip, discover its friendly name, connect, edit a message/theme/brightness, verify Button 1/Button 2 update the phone, then reconnect and reboot to verify device state and persistence.
+
+## Web Bluetooth proof of concept
+
+`feature/web-companion` has a deliberately separate `App.web.tsx` proof screen.
+It uses the browser's Web Bluetooth API and the existing Hairclip BLE UUIDs and
+wire protocol; native BLE-PLX and the native companion UI are unchanged. The
+browser screen requests a device only after tapping Connect, reads the
+device-authoritative configuration, and waits for the existing acknowledgement
+and state confirmation when sending the active message.
+
+For a Netlify branch deploy, use the repository `netlify.toml` settings: base
+directory `companion`, build command `npm run web:build`, and publish directory
+`dist`. The preview must be served over HTTPS. A successful deploy does not
+prove Bluefy support.
+
+Physical acceptance test: deploy this branch, open its HTTPS URL in Bluefy on
+an iPhone, tap Connect and select Hairclip, compare the returned configuration
+with the physical display, send a short message, then disconnect/reconnect and
+confirm that the latest device state is re-read. Repeat with the second
+iPhone/Hairclip pair; browser sessions have no account or cloud state.

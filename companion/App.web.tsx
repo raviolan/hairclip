@@ -1,0 +1,26 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { defaultDeviceConfig, snapshotDeviceConfig, type DeviceConfig } from './src/device/config';
+import type { ConfigListener, DeviceConfigController } from './src/device/controller';
+import { isWebBluetoothAvailable, type HairclipDevice } from './src/device/bleTransport';
+import { SessionController, type ConnectionState } from './src/device/sessionController';
+
+class PocLocalController implements DeviceConfigController {
+  private listeners = new Set<ConfigListener>();
+  async load() { return defaultDeviceConfig; }
+  async update(change: Partial<DeviceConfig>) { const next = { ...defaultDeviceConfig, ...change }; this.listeners.forEach((listener) => listener(next)); }
+  observe(listener: ConfigListener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+}
+
+export default function WebBluetoothPoc() {
+  const controller = useMemo(() => new SessionController(new PocLocalController()), []);
+  const [state, setState] = useState<ConnectionState>('simulator'); const [device, setDevice] = useState<HairclipDevice>();
+  const [config, setConfig] = useState<DeviceConfig>(); const [message, setMessage] = useState(''); const [status, setStatus] = useState('Ready. Device state is read from Hairclip after connecting.');
+  useEffect(() => { const unstate = controller.observeConnection(setState); const unconfig = controller.observeDevice((next) => { setConfig(next); setMessage(next.messages[next.activeMessageIndex] || ''); }); return () => { unstate(); unconfig(); void controller.disconnect(); }; }, [controller]);
+  const connect = async () => { setStatus('Opening the Bluetooth device picker…'); const devices = await controller.scan(); if (!devices.length) { setStatus('No Hairclip selected.'); return; } setDevice(devices[0]); setStatus('Connecting and requesting device state…'); const connected = await controller.connect(devices[0]); setStatus(connected ? 'Connected. Device-authoritative state received.' : 'Connection failed. Check Bluetooth, proximity, and Bluefy support.'); };
+  const send = async () => { if (!config) return; const next = snapshotDeviceConfig(config); next.messages[next.activeMessageIndex] = message; setStatus('Sending framed update and waiting for Hairclip acknowledgement…'); try { const confirmed = await controller.save(next); setConfig(confirmed); setMessage(confirmed.messages[confirmed.activeMessageIndex] || ''); setStatus('Hairclip acknowledged the update and reported confirmed state.'); } catch (error) { setStatus(error instanceof Error ? error.message : 'Hairclip did not confirm the update.'); } };
+  const disconnect = async () => { await controller.disconnect(); setDevice(undefined); setStatus('Disconnected.'); };
+  const connected = state === 'connected';
+  return <SafeAreaView style={styles.safe}><ScrollView contentContainerStyle={styles.content}><Text style={styles.title}>Hairclip Web Bluetooth POC</Text><Text style={styles.note}>HTTPS and a Web Bluetooth-capable browser are required. This proof screen does not use simulator state as device state.</Text><View style={styles.card}><Text style={styles.label}>Status</Text><Text>{state}{device ? ` · ${device.name}` : ''}</Text><Text selectable style={styles.status}>{status}</Text>{!isWebBluetoothAvailable() && <Text style={styles.error}>Web Bluetooth is unavailable here. Bluefy compatibility must be tested on an iPhone.</Text>}{connected ? <Pressable style={styles.secondary} onPress={() => void disconnect()}><Text>Disconnect</Text></Pressable> : <Pressable style={styles.button} onPress={() => void connect()}><Text style={styles.buttonText}>Connect to Hairclip</Text></Pressable>}</View><View style={styles.card}><Text style={styles.label}>Device-authoritative configuration</Text><Text selectable style={styles.json}>{config ? JSON.stringify(config, null, 2) : 'Connect to request the current state.'}</Text></View><View style={styles.card}><Text style={styles.label}>New active message</Text><TextInput editable={connected} value={message} onChangeText={setMessage} maxLength={80} placeholder="Message for Hairclip" style={styles.input} /><Pressable disabled={!connected || !config} style={[styles.button, (!connected || !config) && styles.disabled]} onPress={() => void send()}><Text style={styles.buttonText}>Send and confirm</Text></Pressable></View></ScrollView></SafeAreaView>;
+}
+const styles = StyleSheet.create({ safe:{flex:1,backgroundColor:'#fffdf8'},content:{maxWidth:720,width:'100%',alignSelf:'center',padding:24,gap:16},title:{fontSize:24,fontWeight:'700'},note:{lineHeight:21,color:'#4f4a59'},card:{gap:10,padding:16,borderWidth:1,borderColor:'#d8d0de',borderRadius:8},label:{fontWeight:'700'},status:{color:'#4f4a59'},error:{color:'#a21d1d'},json:{fontFamily:'monospace',fontSize:11,lineHeight:16},input:{borderWidth:1,borderColor:'#a99fb2',borderRadius:5,padding:10,backgroundColor:'#fff'},button:{alignSelf:'flex-start',backgroundColor:'#25233a',paddingHorizontal:15,paddingVertical:12,borderRadius:5},secondary:{alignSelf:'flex-start',borderWidth:1,borderColor:'#6d6575',paddingHorizontal:15,paddingVertical:12,borderRadius:5},buttonText:{color:'#fff',fontWeight:'700'},disabled:{opacity:.4} });

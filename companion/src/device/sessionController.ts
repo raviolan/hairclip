@@ -16,6 +16,7 @@ export class SessionController implements DeviceConfigController {
   private ready = false;
   private pendingSave?: PendingSave;
   private nextTransferId = 1;
+  private sessionGeneration = 0;
 
   constructor(private local: DeviceConfigController) {}
   observe(listener: ConfigListener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
@@ -66,9 +67,11 @@ export class SessionController implements DeviceConfigController {
   async scan() { this.setState('searching'); try { const devices = await this.ble.scan(); this.setState('simulator'); return devices; } catch { this.setState('error'); return [] as HairclipDevice[]; } }
 
   async connect(device: HairclipDevice): Promise<boolean> {
+    const generation = ++this.sessionGeneration;
     this.setState('connecting'); this.ready = false; let initializing = true;
     try {
-      const initial = await this.ble.connect(device, (received) => { this.handleDeviceSnapshot(received); if (!initializing) console.log('Hairclip device state updated'); }, (result) => this.handleResult(result));
+      const initial = await this.ble.connect(device, (received) => { if (generation !== this.sessionGeneration) return; this.handleDeviceSnapshot(received); if (!initializing) console.log('Hairclip device state updated'); }, (result) => { if (generation === this.sessionGeneration) this.handleResult(result); }, () => { if (generation === this.sessionGeneration) { this.ready = false; this.setState('error'); } });
+      if (generation !== this.sessionGeneration) return false;
       if (!isDeviceConfig(initial)) throw new Error('Invalid initial state');
       initializing = false; this.ready = true;
       this.handleDeviceSnapshot(initial);
@@ -79,5 +82,5 @@ export class SessionController implements DeviceConfigController {
     }
   }
 
-  async disconnect() { this.ready = false; this.rejectPending('Hairclip disconnected'); await this.ble.disconnect(); this.setState('simulator'); }
+  async disconnect() { ++this.sessionGeneration; this.ready = false; this.rejectPending('Hairclip disconnected'); await this.ble.disconnect(); this.setState('simulator'); }
 }
