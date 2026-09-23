@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { activeFontSize, flashIntervalMs, tickerPixelsPerSecond, type DeviceConfig, type ThemeId } from '../device/config';
 import { visualThemeAssets } from '../device/generated/visualThemeCatalog';
 
@@ -112,7 +112,7 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
     ? previewThemeColors[visible ? config.flashColorA : config.flashColorB]
     : previewThemeColors[config.theme];
   return <View style={styles.frame}>
-    <Text style={styles.connector}>{config.orientation === 'plugFacingRight' ? 'USB-C →' : '← USB-C'}</Text>
+    <Text style={[styles.connector, Platform.OS === 'web' && (config.orientation === 'plugFacingRight' ? styles.connectorRight : styles.connectorLeft)]}>{config.orientation === 'plugFacingRight' ? 'USB-C →' : '← USB-C'}</Text>
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={[styles.screen, { backgroundColor: screenColor }]}>
       {config.contentMode === 'text' && config.displayMode === 'ticker' && <><View pointerEvents="none" style={styles.swipeMeasurement}><Text onTextLayout={(event) => { const next = event.nativeEvent.lines[0]?.width ?? 0; if (next && Math.abs(next - textWidth) > 0.5) { tickerTextWidthRef.current = next / scale; setTextWidth(next); } }} style={[styles.swipeText, { fontSize: renderFontSize }]}>{message}</Text></View><View style={[styles.swipeTrack, { width: textWidth || 10000, transform: [{ translateX: tickerX * scale }, { translateY: -renderFontSize / 2 }] }]}><Text style={[styles.swipeText, { width: textWidth || 10000, fontSize: renderFontSize }]}>{message}</Text></View></>}
       {config.contentMode === 'text' && config.displayMode === 'blink' && config.flashType === 'text' && visible && <FlashMessage key={`${message}:${renderFontSize}`} message={message} fontSize={renderFontSize} lineHeight={flashLineHeight} maxLines={flashMaxLines} width={width} />}
@@ -123,7 +123,7 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
 }
 
 const styles = StyleSheet.create({
-  frame: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: 8, padding: 13, borderRadius: 27, backgroundColor: '#29263a', borderWidth: 1.5, borderColor: '#514967', shadowColor: '#584872', shadowOpacity: .26, shadowRadius: 0, shadowOffset: { width: 5, height: 6 }, elevation: 7 }, connector: { alignSelf: 'flex-end', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, overflow: 'hidden', backgroundColor: '#eee7f1', color: '#514b60', fontSize: 10, fontWeight: '900', letterSpacing: .5 },
+  frame: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: 8, padding: 13, borderRadius: 27, backgroundColor: '#29263a', borderWidth: 1.5, borderColor: '#514967', shadowColor: '#584872', shadowOpacity: .26, shadowRadius: 0, shadowOffset: { width: 5, height: 6 }, elevation: 7 }, connector: { alignSelf: 'flex-end', paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, overflow: 'hidden', backgroundColor: '#eee7f1', color: '#514b60', fontSize: 10, fontWeight: '900', letterSpacing: .5 }, connectorLeft: { alignSelf: 'flex-start' }, connectorRight: { alignSelf: 'flex-end' },
   screen: { width: '100%', aspectRatio: DEVICE_SCREEN_WIDTH / DEVICE_SCREEN_HEIGHT, overflow: 'hidden', borderRadius: 15, borderWidth: 2, borderColor: '#121020', backgroundColor: '#111827' },
   // The off-screen 10,000px lane yields the native font's full one-line width.
   // The visible node receives that exact width, never the screen's width.
