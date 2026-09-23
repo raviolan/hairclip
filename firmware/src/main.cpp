@@ -79,6 +79,13 @@ void loop() {
       }
       configurationChanged = true;
       break;
+    case input::InputEvent::BothButtonsShortPressed:
+      board.showBatteryStatus();
+      break;
+    case input::InputEvent::BothButtonsLongPressed:
+      Serial.println("Both buttons long: entering deep sleep");
+      ble.end();
+      board.enterLowPowerSleep();
     case input::InputEvent::None:
       return;
   }

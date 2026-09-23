@@ -1,4 +1,6 @@
 #include <Arduino.h>
+#include <esp_adc_cal.h>
+#include <esp_sleep.h>
 
 #include "fonts/press_start_2p_30.h"
 #include "fonts/press_start_2p_20.h"
@@ -9,6 +11,7 @@
 
 namespace {
 constexpr uint8_t kDisplayPowerPin = 15;
+constexpr uint8_t kBatteryAdcPin = 4;
 // Verified physical layout with USB-C facing right: GPIO14 is upper, GPIO0 is lower.
 constexpr uint8_t kLowerButtonGpio = 0;
 constexpr uint8_t kUpperButtonGpio = 14;
@@ -17,6 +20,13 @@ constexpr uint16_t kDisplayWidth = hardware::TDisplayS3Display::kLandscapeWidth;
 constexpr uint16_t kDisplayHeight = hardware::TDisplayS3Display::kLandscapeHeight;
 constexpr uint32_t kDebounceMs = 30;
 constexpr uint32_t kButtonLongPressMs = 800;
+// Two debounced physical presses must begin this close together to be a chord.
+constexpr uint32_t kButtonChordWindowMs = 250;
+constexpr uint32_t kBatteryStatusOverlayMs = 2000;
+constexpr uint8_t kBatterySamples = 4;
+constexpr uint16_t kBatteryPresentMaximumMv = 4300;
+constexpr uint16_t kBatteryEmptyMv = 3300;
+constexpr uint16_t kBatteryFullMv = 4200;
 constexpr uint32_t kFrameIntervalMs = 33;
 constexpr uint16_t kSwipeMinPixelsPerSecond = 18;
 constexpr uint16_t kSwipeMaxPixelsPerSecond = 180;
@@ -68,15 +78,23 @@ namespace hardware {
 BoardRuntime::BoardRuntime() : sprite_(&display_) {}
 
 void BoardRuntime::begin() {
-  pinMode(kDisplayPowerPin, OUTPUT);
-  digitalWrite(kDisplayPowerPin, HIGH);
   pinMode(kLowerButtonGpio, INPUT_PULLUP);
   pinMode(kUpperButtonGpio, INPUT_PULLUP);
+  const bool wokeFromButton = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
+  // ESP32-S3 EXT1 can only use ANY_LOW, so validate the second button before
+  // starting display/BLE work. A lone button wake waits for release and sleeps.
+  if (wokeFromButton && !validateWakeChord()) enterLowPowerSleep();
+  pinMode(kDisplayPowerPin, OUTPUT);
+  digitalWrite(kDisplayPowerPin, HIGH);
   const uint32_t now = millis();
   lowerButton_ = {RawButton::LowerGpio0, kLowerButtonGpio, digitalRead(kLowerButtonGpio) == kButtonActiveLevel,
-              digitalRead(kLowerButtonGpio) == kButtonActiveLevel, now, now, 0, false, input::InputEvent::None};
+              digitalRead(kLowerButtonGpio) == kButtonActiveLevel, now, now, 0, false, false, false, false, input::InputEvent::None};
   upperButton_ = {RawButton::UpperGpio14, kUpperButtonGpio, digitalRead(kUpperButtonGpio) == kButtonActiveLevel,
-              digitalRead(kUpperButtonGpio) == kButtonActiveLevel, now, now, 0, false, input::InputEvent::None};
+              digitalRead(kUpperButtonGpio) == kButtonActiveLevel, now, now, 0, false, false, false, false, input::InputEvent::None};
+  // A valid wake is a fresh boot with the chord still held. Do not make that
+  // hold eligible to immediately send the device back to sleep.
+  requireReleaseAfterWake_ = wokeFromButton;
+  if (requireReleaseAfterWake_) chordState_ = ChordState::ReleaseReset;
   displayReady_ = display_.beginLandscape(255);
   if (!displayReady_) { Serial.println("Display initialization failed"); return; }
   Serial.printf("Display initialized: %u x %u\n", display_.width(), display_.height());
@@ -105,11 +123,19 @@ void BoardRuntime::begin() {
   resetTicker(now);
 }
 
-void BoardRuntime::poll() { pollButton(lowerButton_); pollButton(upperButton_); }
+void BoardRuntime::poll() {
+  const uint32_t now = millis();
+  updateButton(lowerButton_, now);
+  updateButton(upperButton_, now);
+  updateChord(now);
+  emitSingleButtonEvents(lowerButton_, now);
+  emitSingleButtonEvents(upperButton_, now);
+}
 
 input::InputEvent BoardRuntime::consumeEvent() {
-  const input::InputEvent event = pendingEvent_;
-  pendingEvent_ = input::InputEvent::None;
+  if (eventQueueHead_ == eventQueueTail_) return input::InputEvent::None;
+  const input::InputEvent event = eventQueue_[eventQueueTail_];
+  eventQueueTail_ = static_cast<uint8_t>((eventQueueTail_ + 1) % kEventQueueSize);
   return event;
 }
 
@@ -149,10 +175,20 @@ void BoardRuntime::render(const device::DeviceConfig &config) {
     if (textLayoutChanged) resetTicker(millis());
     drawTickerFrame();
   }
+  if (batteryStatusVisible_) drawBatteryStatusOverlay();
 }
 
 void BoardRuntime::tick(uint32_t nowMs) {
   if (!displayReady_ || !spriteReady_) return;
+  if (batteryStatusVisible_) {
+    if (nowMs < batteryStatusUntilMs_) return;
+    batteryStatusVisible_ = false;
+    // Restore the current content without touching its configuration. A static
+    // GIF needs an explicit redraw because its normal tick intentionally stops.
+    if (config_.contentMode == device::ContentMode::VisualTheme) resetVisualTheme(nowMs);
+    else drawTickerFrame();
+    return;
+  }
   if (config_.contentMode == device::ContentMode::VisualTheme) {
     if (visualDecoder_.isStatic() && visualDecoder_.hasPresentedFrame()) return;
     if (nowMs - visualFrameChangedAtMs_ < visualFrameDelayMs_) return;
@@ -179,36 +215,189 @@ void BoardRuntime::tick(uint32_t nowMs) {
   drawTickerFrame();
 }
 
-void BoardRuntime::pollButton(Button &button) {
+void BoardRuntime::updateButton(Button &button, uint32_t now) {
+  button.justPressed = false;
+  button.justReleased = false;
   const bool rawPressed = digitalRead(button.pin) == kButtonActiveLevel;
-  const uint32_t now = millis();
   if (rawPressed != button.rawPressed) { button.rawPressed = rawPressed; button.changedAtMs = now; }
-  if (button.rawPressed == button.stablePressed) {
-    if (button.stablePressed && !button.longPressSent && button.pressedEvent != input::InputEvent::None &&
-        now - button.pressedAtMs >= kButtonLongPressMs) {
-      button.longPressSent = true;
-      pendingEvent_ = button.pressedEvent == input::InputEvent::Button1Pressed
-                          ? input::InputEvent::Button1LongPressed
-                          : input::InputEvent::Button2LongPressed;
-    }
-    return;
-  }
+  if (button.rawPressed == button.stablePressed) return;
   if (now - button.changedAtMs < kDebounceMs) return;
   button.stablePressed = button.rawPressed;
   if (button.stablePressed) {
     ++button.pressCount;
     button.pressedAtMs = now;
     button.longPressSent = false;
+    button.suppressed = false;
     button.pressedEvent = logicalEvent(button.raw, true);
-    pendingEvent_ = button.pressedEvent;
+    button.justPressed = true;
     return;
   }
-  pendingEvent_ = button.pressedEvent == input::InputEvent::Button1Pressed
-                      ? input::InputEvent::Button1Released
-                      : button.pressedEvent == input::InputEvent::Button2Pressed
-                            ? input::InputEvent::Button2Released
-                            : input::InputEvent::None;
-  button.pressedEvent = input::InputEvent::None;
+  button.justReleased = true;
+}
+
+void BoardRuntime::updateChord(uint32_t now) {
+  if (requireReleaseAfterWake_) {
+    if (buttonsReleased()) { requireReleaseAfterWake_ = false; chordState_ = ChordState::Idle; }
+    return;
+  }
+
+  const bool bothPressed = lowerButton_.stablePressed && upperButton_.stablePressed;
+  if (chordState_ == ChordState::ReleaseReset) {
+    if (buttonsReleased()) chordState_ = ChordState::Idle;
+    return;
+  }
+  if (chordState_ == ChordState::Idle && (lowerButton_.justPressed || upperButton_.justPressed)) {
+    chordFirstPressedAtMs_ = lowerButton_.justPressed ? lowerButton_.pressedAtMs : upperButton_.pressedAtMs;
+    chordState_ = ChordState::CandidateSimultaneousShortPress;
+  }
+  if (chordState_ == ChordState::CandidateSimultaneousShortPress) {
+    if (bothPressed) {
+      const uint32_t first = min(lowerButton_.pressedAtMs, upperButton_.pressedAtMs);
+      const uint32_t last = max(lowerButton_.pressedAtMs, upperButton_.pressedAtMs);
+      if (last - first <= kButtonChordWindowMs) {
+        chordFirstPressedAtMs_ = first;
+        lowerButton_.suppressed = true;
+        upperButton_.suppressed = true;
+        chordState_ = ChordState::BothButtonHold;
+      } else {
+        chordState_ = ChordState::Idle;
+      }
+    } else if (now - chordFirstPressedAtMs_ > kButtonChordWindowMs || buttonsReleased()) {
+      chordState_ = ChordState::Idle;
+    }
+  }
+  if (chordState_ == ChordState::BothButtonHold) {
+    if (bothPressed && now - chordFirstPressedAtMs_ >= kButtonLongPressMs) {
+      queueEvent(input::InputEvent::BothButtonsLongPressed);
+      chordState_ = ChordState::LongChordHandled;
+    } else if (!bothPressed) {
+      chordState_ = ChordState::ShortChordHandled;
+    }
+  }
+  if (chordState_ == ChordState::ShortChordHandled && buttonsReleased()) {
+    queueEvent(input::InputEvent::BothButtonsShortPressed);
+    chordState_ = ChordState::ReleaseReset;
+  }
+  if (chordState_ == ChordState::LongChordHandled && buttonsReleased()) chordState_ = ChordState::ReleaseReset;
+}
+
+void BoardRuntime::emitSingleButtonEvents(Button &button, uint32_t now) {
+  if (button.justPressed && !button.suppressed) queueEvent(button.pressedEvent);
+  if (button.stablePressed && !button.suppressed && !button.longPressSent &&
+      button.pressedEvent != input::InputEvent::None && now - button.pressedAtMs >= kButtonLongPressMs) {
+    button.longPressSent = true;
+    queueEvent(button.pressedEvent == input::InputEvent::Button1Pressed
+                   ? input::InputEvent::Button1LongPressed
+                   : input::InputEvent::Button2LongPressed);
+  }
+  if (button.justReleased) {
+    if (!button.suppressed) {
+      queueEvent(button.pressedEvent == input::InputEvent::Button1Pressed
+                     ? input::InputEvent::Button1Released
+                     : button.pressedEvent == input::InputEvent::Button2Pressed
+                           ? input::InputEvent::Button2Released : input::InputEvent::None);
+    }
+    button.pressedEvent = input::InputEvent::None;
+  }
+}
+
+void BoardRuntime::queueEvent(input::InputEvent event) {
+  if (event == input::InputEvent::None) return;
+  const uint8_t next = static_cast<uint8_t>((eventQueueHead_ + 1) % kEventQueueSize);
+  if (next == eventQueueTail_) { Serial.println("Input event queue full"); return; }
+  eventQueue_[eventQueueHead_] = event;
+  eventQueueHead_ = next;
+}
+
+bool BoardRuntime::buttonsReleased() const { return !lowerButton_.stablePressed && !upperButton_.stablePressed; }
+
+bool BoardRuntime::validateWakeChord() {
+  const uint32_t deadline = millis() + kButtonChordWindowMs;
+  uint32_t bothStableSince = 0;
+  while (millis() < deadline) {
+    const bool bothPressed = digitalRead(kLowerButtonGpio) == kButtonActiveLevel &&
+                             digitalRead(kUpperButtonGpio) == kButtonActiveLevel;
+    if (bothPressed) {
+      if (!bothStableSince) bothStableSince = millis();
+      if (millis() - bothStableSince >= kDebounceMs) return true;
+    } else bothStableSince = 0;
+    delay(5);
+  }
+  // Do not re-enter deep sleep while the ANY_LOW wake condition is active.
+  while (digitalRead(kLowerButtonGpio) == kButtonActiveLevel || digitalRead(kUpperButtonGpio) == kButtonActiveLevel) delay(5);
+  Serial.println("Rejected single-button deep-sleep wake");
+  return false;
+}
+
+void BoardRuntime::showBatteryStatus() {
+  batteryMillivolts_ = readBatteryMillivolts();
+  batteryStatusVisible_ = true;
+  batteryStatusUntilMs_ = millis() + kBatteryStatusOverlayMs;
+  drawBatteryStatusOverlay();
+  Serial.printf("Battery status: %umV\n", batteryMillivolts_);
+}
+
+uint16_t BoardRuntime::readBatteryMillivolts() {
+  // GPIO4 is the board's documented divided battery ADC. It is sampled only
+  // for the explicit status action, never from the render/tick loop.
+  analogSetPinAttenuation(kBatteryAdcPin, ADC_11db);
+  uint32_t rawTotal = 0;
+  for (uint8_t sample = 0; sample < kBatterySamples; ++sample) rawTotal += analogRead(kBatteryAdcPin);
+  esp_adc_cal_characteristics_t characteristics;
+  esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_11, ADC_WIDTH_BIT_12, 1100, &characteristics);
+  const uint32_t averageRaw = rawTotal / kBatterySamples;
+  return static_cast<uint16_t>(esp_adc_cal_raw_to_voltage(averageRaw, &characteristics) * 2);
+}
+
+void BoardRuntime::drawBatteryStatusOverlay() {
+  if (!displayReady_) return;
+  const bool batteryPresent = batteryMillivolts_ <= kBatteryPresentMaximumMv;
+  const uint8_t percentage = batteryPresent
+      ? static_cast<uint8_t>(constrain((static_cast<int32_t>(batteryMillivolts_) - kBatteryEmptyMv) * 100 /
+                                           (kBatteryFullMv - kBatteryEmptyMv), 0, 100))
+      : 0;
+  const String value = batteryPresent ? String(batteryMillivolts_) + "mV" : "USB/NO BAT";
+  const String percentageText = batteryPresent ? String(percentage) + "%" : "";
+  if (spriteReady_) {
+    sprite_.fillScreen(TFT_BLACK);
+    sprite_.setFont(&hairclip::fonts::PressStart2P20);
+    sprite_.setTextColor(TFT_WHITE, TFT_BLACK);
+    sprite_.setTextDatum(lgfx::middle_center);
+    sprite_.drawString("BATTERY", kDisplayWidth / 2, 36);
+    sprite_.drawString(value, kDisplayWidth / 2, 84);
+    if (batteryPresent) sprite_.drawString(percentageText, kDisplayWidth / 2, 132);
+    sprite_.pushSprite(0, 0);
+    return;
+  }
+  display_.fillScreen(TFT_BLACK);
+  display_.setFont(&hairclip::fonts::PressStart2P20);
+  display_.setTextColor(TFT_WHITE, TFT_BLACK);
+  display_.setTextDatum(lgfx::middle_center);
+  display_.drawString("BATTERY", kDisplayWidth / 2, 36);
+  display_.drawString(value, kDisplayWidth / 2, 84);
+  if (batteryPresent) display_.drawString(percentageText, kDisplayWidth / 2, 132);
+}
+
+[[noreturn]] void BoardRuntime::enterLowPowerSleep() {
+  batteryStatusVisible_ = false;
+  closeVisualTheme();  // Releases AnimatedGIF's cooked canvas before sleeping.
+  if (displayReady_) display_.setBrightness(0);
+  // GPIO15 is the established board peripheral/display power enable. This is
+  // not a power latch: the ESP32 and LiPo remain powered in deep sleep.
+  pinMode(kDisplayPowerPin, OUTPUT);
+  digitalWrite(kDisplayPowerPin, LOW);
+  const uint64_t buttonMask = (UINT64_C(1) << kLowerButtonGpio) | (UINT64_C(1) << kUpperButtonGpio);
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  const esp_err_t wakeResult = esp_sleep_enable_ext1_wakeup(buttonMask, ESP_EXT1_WAKEUP_ANY_LOW);
+  if (wakeResult != ESP_OK) {
+    Serial.printf("EXT1 wake configuration failed: %d; restarting safely\n", static_cast<int>(wakeResult));
+    delay(20);
+    ESP.restart();
+  }
+  Serial.println("Entering ESP32-S3 deep sleep; EXT1 ANY_LOW wake is software-validated as a two-button chord");
+  delay(20);
+  esp_deep_sleep_start();
+  while (true) delay(1000);
 }
 
 input::InputEvent BoardRuntime::logicalEvent(RawButton raw, bool pressed) const {

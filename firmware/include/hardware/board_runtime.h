@@ -16,6 +16,8 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   uint32_t pressCount(input::InputEvent buttonEvent) const override;
   void render(const device::DeviceConfig &config) override;
   void tick(uint32_t nowMs) override;
+  void showBatteryStatus();
+  [[noreturn]] void enterLowPowerSleep();
 
  private:
   enum class RawButton : uint8_t { LowerGpio0, UpperGpio14 };
@@ -29,10 +31,29 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
     uint32_t pressedAtMs;
     uint32_t pressCount;
     bool longPressSent;
+    bool suppressed;
+    bool justPressed;
+    bool justReleased;
     input::InputEvent pressedEvent;
   };
 
-  void pollButton(Button &button);
+  enum class ChordState : uint8_t {
+    Idle,
+    CandidateSimultaneousShortPress,
+    BothButtonHold,
+    ShortChordHandled,
+    LongChordHandled,
+    ReleaseReset,
+  };
+
+  void updateButton(Button &button, uint32_t nowMs);
+  void updateChord(uint32_t nowMs);
+  void emitSingleButtonEvents(Button &button, uint32_t nowMs);
+  void queueEvent(input::InputEvent event);
+  bool buttonsReleased() const;
+  bool validateWakeChord();
+  uint16_t readBatteryMillivolts();
+  void drawBatteryStatusOverlay();
   input::InputEvent logicalEvent(RawButton raw, bool pressed) const;
   static String normalizeDisplayText(const String &text);
   String displayMessage() const;
@@ -58,7 +79,16 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   Button lowerButton_;
   Button upperButton_;
   device::DeviceConfig config_ = device::defaultConfig();
-  input::InputEvent pendingEvent_ = input::InputEvent::None;
+  static constexpr uint8_t kEventQueueSize = 8;
+  input::InputEvent eventQueue_[kEventQueueSize] = {};
+  uint8_t eventQueueHead_ = 0;
+  uint8_t eventQueueTail_ = 0;
+  ChordState chordState_ = ChordState::Idle;
+  uint32_t chordFirstPressedAtMs_ = 0;
+  bool requireReleaseAfterWake_ = false;
+  bool batteryStatusVisible_ = false;
+  uint32_t batteryStatusUntilMs_ = 0;
+  uint16_t batteryMillivolts_ = 0;
   int32_t tickerX_ = 0;
   int64_t tickerXQ16_ = 0;
   int32_t tickerTextWidth_ = 0;

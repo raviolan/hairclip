@@ -10,6 +10,8 @@ namespace communication {
 class BleConfigService final {
  public:
   void begin(device::ConfigStore &store);
+  // Releases NimBLE before deep sleep. begin() recreates the service after wake.
+  void end();
   bool process();
   void ingest(const String &frame);
   void publish(const device::DeviceConfig &config, bool deferFirstChunk = false);

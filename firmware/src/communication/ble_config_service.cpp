@@ -36,6 +36,18 @@ void BleConfigService::begin(device::ConfigStore &store) {
   if (!advertising->start()) Serial.println("BLE advertising start failed");
   else Serial.println("BLE advertising started");
 }
+void BleConfigService::end() {
+  if (!store_) return;
+  NimBLEDevice::deinit(true);
+  stateCharacteristic = nullptr;
+  serviceInstance = nullptr;
+  store_ = nullptr;
+  inbound_ = "";
+  outboundSnapshot_ = "";
+  pending_ = false;
+  outboundActive_ = false;
+  Serial.println("BLE deinitialized for deep sleep");
+}
 void BleConfigService::publishResult(uint8_t transferId, bool accepted, const char *reason) {
   if (!stateCharacteristic) return;
   String frame = "1,A," + String(transferId);
