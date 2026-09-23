@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Slider from '@react-native-community/slider';
-import { Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable } from 'react-native';
+import { Alert, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable } from 'react-native';
 import { useFonts } from 'expo-font';
 
 import { ConfigControls } from './src/components/ConfigControls';
@@ -111,6 +111,19 @@ export default function App() {
     if (connectionFlow === 'choosing') return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Choose your Hairclip</Text>{devices.map((device) => <Pressable key={device.id} style={styles.choice} onPress={() => void connect(device)}><Text style={styles.choiceTitle}>Hairclip</Text><Text style={styles.technicalName}>{device.name}</Text></Pressable>)}</View>;
     return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Ready when you are</Text><Text style={styles.connectionHint}>Find your Hairclip to save changes to the device.</Text><Pressable style={styles.primaryButton} onPress={() => void findHairclip()}><Text style={styles.primaryButtonText}>Find my Hairclip</Text></Pressable></View>;
   };
+  const deviceSection = <View style={styles.card} onLayout={(event) => { deviceCardY.current = event.nativeEvent.layout.y; }}>
+    <Text style={styles.sectionTitle}>Device</Text>
+    {renderConnectionAction()}
+    <View style={styles.fieldHeader}><Text style={styles.fieldLabel}>Brightness</Text><Text style={styles.valuePill}>{config.brightness}%</Text></View>
+    <Slider minimumValue={10} maximumValue={100} step={1} value={config.brightness} minimumTrackTintColor="#6c57ad" maximumTrackTintColor="#d9d0e5" thumbTintColor="#25233a" onValueChange={(brightness) => change({ brightness })} />
+    <View style={styles.sliderLabels}><Text style={styles.scaleLabel}>Dim</Text><Text style={styles.scaleLabel}>Bright</Text></View>
+    <Text style={styles.fieldLabel}>Orientation</Text>
+    <View style={styles.segmented}><Pressable onPress={() => change({ orientation: 'plugFacingRight' })} style={[styles.segment, config.orientation === 'plugFacingRight' && styles.segmentActive]}><Text style={[styles.segmentText, config.orientation === 'plugFacingRight' && styles.segmentTextActive]}>USB-C right</Text></Pressable><Pressable onPress={() => change({ orientation: 'plugFacingLeft' })} style={[styles.segment, config.orientation === 'plugFacingLeft' && styles.segmentActive]}><Text style={[styles.segmentText, config.orientation === 'plugFacingLeft' && styles.segmentTextActive]}>USB-C left</Text></Pressable></View>
+    <Pressable style={styles.detailsToggle} onPress={() => setDetailsOpen((open) => !open)}><Text style={styles.detailsToggleText}>Device details</Text><Text style={styles.detailsChevron}>{detailsOpen ? 'Hide' : 'Show'}</Text></Pressable>
+    {detailsOpen && <View style={styles.details}><Text style={styles.detailsText}>{simulatorDeviceInfo.model}</Text><Text style={styles.detailsText}>Firmware: {simulatorDeviceInfo.firmwareVersion}</Text><Text style={styles.detailsText}>{simulatorDeviceInfo.source}</Text>{connected && <><Text style={styles.detailsText}>Advertised name: {connectedDevice?.name || 'Hairclip'}</Text><Text selectable style={styles.detailsText}>Device ID: {connectedDevice?.id}</Text></>}</View>}
+  </View>;
+  const previewSection = <View style={styles.hero}><Text style={styles.eyebrow}>YOUR DISPLAY</Text><DevicePreview config={config} />{config.contentMode === 'text' && <View style={styles.previewColorSwitcher}><Text style={styles.previewColorLabel}>Preview color</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.previewSwatchesScroll} contentContainerStyle={styles.previewSwatches}>{config.quickThemeRotation.map((theme) => { const active = theme === config.theme; const dark = theme === 'BOOBZ'; return <Pressable key={theme} accessibilityRole="radio" accessibilityState={{ selected: active }} accessibilityLabel={`${theme}${active ? ', active preview color' : ', preview color'}`} onPress={() => change({ theme })} style={[styles.previewSwatch, { backgroundColor: themeColors[theme] }, active && styles.previewSwatchActive]}>{active && <Text style={[styles.previewSwatchCheck, dark && styles.previewSwatchCheckDark]}>✓</Text>}</Pressable>; })}</ScrollView></View>}</View>;
+  const webLayout = Platform.OS === 'web';
 
   if (!fontsLoaded && !fontsError) return <SafeAreaView style={styles.safe} />;
 
@@ -119,19 +132,10 @@ export default function App() {
     <View pointerEvents="none" style={styles.atmosphere}><View style={styles.atmosphereOrb} /></View>
     <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>
       <View style={styles.header}><Text style={styles.title}>Hairclip companion</Text><Pressable accessibilityRole="button" accessibilityLabel={`${headerStatus}. Open connection controls`} accessibilityHint="Scrolls to connection controls." onPress={scrollToDevice}><Text style={[styles.headerStatus, connected && styles.headerConnected]}>{headerStatus}</Text></Pressable></View>
-      <View style={styles.hero}><Text style={styles.eyebrow}>YOUR DISPLAY</Text><DevicePreview config={config} />{config.contentMode === 'text' && <View style={styles.previewColorSwitcher}><Text style={styles.previewColorLabel}>Preview color</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.previewSwatchesScroll} contentContainerStyle={styles.previewSwatches}>{config.quickThemeRotation.map((theme) => { const active = theme === config.theme; const dark = theme === 'BOOBZ'; return <Pressable key={theme} accessibilityRole="radio" accessibilityState={{ selected: active }} accessibilityLabel={`${theme}${active ? ', active preview color' : ', preview color'}`} onPress={() => change({ theme })} style={[styles.previewSwatch, { backgroundColor: themeColors[theme] }, active && styles.previewSwatchActive]}>{active && <Text style={[styles.previewSwatchCheck, dark && styles.previewSwatchCheckDark]}>✓</Text>}</Pressable>; })}</ScrollView></View>}</View>
+      {webLayout && deviceSection}
+      {previewSection}
       <ConfigControls config={config} onChange={change} />
-      <View style={styles.card} onLayout={(event) => { deviceCardY.current = event.nativeEvent.layout.y; }}>
-        <Text style={styles.sectionTitle}>Device</Text>
-        {renderConnectionAction()}
-        <View style={styles.fieldHeader}><Text style={styles.fieldLabel}>Brightness</Text><Text style={styles.valuePill}>{config.brightness}%</Text></View>
-        <Slider minimumValue={10} maximumValue={100} step={1} value={config.brightness} minimumTrackTintColor="#6c57ad" maximumTrackTintColor="#d9d0e5" thumbTintColor="#25233a" onValueChange={(brightness) => change({ brightness })} />
-        <View style={styles.sliderLabels}><Text style={styles.scaleLabel}>Dim</Text><Text style={styles.scaleLabel}>Bright</Text></View>
-        <Text style={styles.fieldLabel}>Orientation</Text>
-        <View style={styles.segmented}><Pressable onPress={() => change({ orientation: 'plugFacingRight' })} style={[styles.segment, config.orientation === 'plugFacingRight' && styles.segmentActive]}><Text style={[styles.segmentText, config.orientation === 'plugFacingRight' && styles.segmentTextActive]}>USB-C right</Text></Pressable><Pressable onPress={() => change({ orientation: 'plugFacingLeft' })} style={[styles.segment, config.orientation === 'plugFacingLeft' && styles.segmentActive]}><Text style={[styles.segmentText, config.orientation === 'plugFacingLeft' && styles.segmentTextActive]}>USB-C left</Text></Pressable></View>
-        <Pressable style={styles.detailsToggle} onPress={() => setDetailsOpen((open) => !open)}><Text style={styles.detailsToggleText}>Device details</Text><Text style={styles.detailsChevron}>{detailsOpen ? 'Hide' : 'Show'}</Text></Pressable>
-        {detailsOpen && <View style={styles.details}><Text style={styles.detailsText}>{simulatorDeviceInfo.model}</Text><Text style={styles.detailsText}>Firmware: {simulatorDeviceInfo.firmwareVersion}</Text><Text style={styles.detailsText}>{simulatorDeviceInfo.source}</Text>{connected && <><Text style={styles.detailsText}>Advertised name: {connectedDevice?.name || 'Hairclip'}</Text><Text selectable style={styles.detailsText}>Device ID: {connectedDevice?.id}</Text></>}</View>}
-      </View>
+      {!webLayout && deviceSection}
     </ScrollView>
     <View style={[styles.saveDock, dirty ? styles.saveDockActive : styles.saveDockQuiet]}>
       {dirty ? <><View style={styles.saveCopy}><Text style={styles.saveTitle}>{saving ? 'Saving…' : 'Changes ready'}</Text><Text style={styles.saveHint}>{connected ? (saveMessage || 'Save your display changes to Hairclip.') : 'Connect your Hairclip to save changes.'}</Text></View><Pressable disabled={!connected || saving} onPress={() => void save()} style={[styles.saveButton, (!connected || saving) && styles.saveButtonDisabled]}><Text style={styles.saveButtonText}>{saving ? 'Saving…' : 'Save to Hairclip'}</Text></Pressable></> : <Text style={styles.cleanSaveText}>{connected ? (saveMessage || 'All changes saved') : 'Not connected'}</Text>}
