@@ -75,12 +75,13 @@ BLE requires the iPhone Expo Development Build—not Expo Go, web, or the iOS si
 
 ## Web Bluetooth proof of concept
 
-`feature/web-companion` has a deliberately separate `App.web.tsx` proof screen.
-It uses the browser's Web Bluetooth API and the existing Hairclip BLE UUIDs and
-wire protocol; native BLE-PLX and the native companion UI are unchanged. The
-browser screen requests a device only after tapping Connect, reads the
-device-authoritative configuration, and waits for the existing acknowledgement
-and state confirmation when sending the active message.
+`feature/web-companion` uses the same `App.tsx`, preview, controls, configuration
+flow, and simulator persistence on native and web. Expo resolves the existing
+`.native.ts` BLE adapter for iOS and the browser-only `.web.ts` adapter for the
+static web export. The browser adapter uses the existing Hairclip BLE UUIDs and
+wire protocol; native BLE-PLX is unchanged. The browser picker is requested
+only after tapping Find my Hairclip, device state is authoritative on connect,
+and save waits for the existing acknowledgement plus confirmed-state flow.
 
 For a Netlify branch deploy, use the repository `netlify.toml` settings: base
 directory `companion`, build command `npm run web:build`, and publish directory
