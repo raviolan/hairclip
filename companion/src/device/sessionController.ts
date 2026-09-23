@@ -3,7 +3,7 @@ import type { ConfigListener, DeviceConfigController } from './controller';
 import { BleTransport, type HairclipDevice } from './bleTransport';
 import type { ResultFrame } from './bleProtocol';
 
-export type ConnectionState = 'simulator' | 'searching' | 'connecting' | 'connected' | 'error';
+export type ConnectionState = 'simulator' | 'searching' | 'connecting' | 'connected' | 'error' | 'unsupported';
 type PendingSave = { expected: DeviceConfig; transferId: number; resolve: (config: DeviceConfig) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 const saveConfirmationMs = 7000;
 
@@ -64,7 +64,7 @@ export class SessionController implements DeviceConfigController {
     });
   }
 
-  async scan() { this.setState('searching'); try { const devices = await this.ble.scan(); this.setState('simulator'); return devices; } catch { this.setState('error'); return [] as HairclipDevice[]; } }
+  async scan() { this.setState('searching'); try { const devices = await this.ble.scan(); this.setState('simulator'); return devices; } catch (error) { this.setState(error instanceof Error && error.message.includes('Web Bluetooth is unavailable') ? 'unsupported' : 'error'); return [] as HairclipDevice[]; } }
 
   async connect(device: HairclipDevice): Promise<boolean> {
     const generation = ++this.sessionGeneration;

@@ -100,6 +100,7 @@ export default function App() {
   };
   const renderConnectionAction = () => {
     if (connected) return <View style={styles.connectionLine}><Text style={styles.connectedText}>Hairclip connected</Text><Pressable style={styles.quietButton} onPress={requestDisconnect}><Text style={styles.quietButtonText}>Disconnect</Text></Pressable></View>;
+    if (connection === 'unsupported') return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Bluetooth is unavailable in this browser</Text><Text style={styles.connectionHint}>Open this HTTPS site in Bluefy or another browser with Web Bluetooth support.</Text></View>;
     if (connectionFlow === 'scanning') return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Looking for your Hairclip…</Text><Text style={styles.connectionHint}>This usually takes a few seconds.</Text></View>;
     if (connectionFlow === 'connecting') return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Connecting…</Text><Text style={styles.connectionHint}>Setting up your Hairclip.</Text></View>;
     if (connectionFlow === 'notFound') return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Couldn't find your Hairclip</Text><Text style={styles.connectionHint}>Make sure it is nearby and awake, then try again.</Text><Pressable style={styles.primaryButton} onPress={() => void findHairclip()}><Text style={styles.primaryButtonText}>Try again</Text></Pressable></View>;
