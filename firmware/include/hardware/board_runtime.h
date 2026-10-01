@@ -16,6 +16,9 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   uint32_t pressCount(input::InputEvent buttonEvent) const override;
   void render(const device::DeviceConfig &config) override;
   void tick(uint32_t nowMs) override;
+  // Delay until a timed board action is eligible. The caller still caps this
+  // to keep GPIO polling responsive.
+  uint32_t nextWorkDelayMs(uint32_t nowMs) const;
   void showBatteryStatus();
   [[noreturn]] void enterLowPowerSleep();
 
@@ -58,6 +61,8 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   static String normalizeDisplayText(const String &text);
   String displayMessage() const;
   void resetTicker(uint32_t nowMs);
+  void prepareTickerBand();
+  void releaseTickerBand();
   void resetVisualTheme(uint32_t nowMs);
   void closeVisualTheme();
   void drawTickerFrame();
@@ -76,6 +81,7 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
 
   TDisplayS3Display display_;
   LGFX_Sprite sprite_;
+  LGFX_Sprite tickerBand_;
   Button lowerButton_;
   Button upperButton_;
   device::DeviceConfig config_ = device::defaultConfig();
@@ -92,6 +98,14 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   int32_t tickerX_ = 0;
   int64_t tickerXQ16_ = 0;
   int32_t tickerTextWidth_ = 0;
+  String tickerMessage_;
+  const lgfx::GFXfont *tickerFont_ = nullptr;
+  uint32_t tickerColor_ = TFT_BLACK;
+  int32_t tickerY_ = 0;
+  int32_t tickerBandY_ = 0;
+  uint16_t tickerBandHeight_ = 0;
+  bool tickerBandReady_ = false;
+  bool tickerNeedsFullRedraw_ = true;
   uint32_t lastFrameMs_ = 0;
   uint32_t blinkChangedAtMs_ = 0;
   bool blinkVisible_ = true;

@@ -30,8 +30,6 @@ class GifDecoder {
   const char *renderPath() const;
 
  private:
-  static void drawCallback(GIFDRAW *draw);
-  void drawLine(GIFDRAW *draw);
   void setError(const char *reason);
   void setErrorCode(int result, const char *operation);
 
@@ -45,10 +43,8 @@ class GifDecoder {
   int32_t frameCount_ = 0;
   bool opened_ = false;
   bool hasPresentedFrame_ = false;
-  bool drawLogged_ = false;
   bool frameDiagnosticLogged_ = false;
   bool restartPending_ = false;
-  LGFX_Sprite *sprite_ = nullptr;
   char error_[128] = "not initialized";
 };
 

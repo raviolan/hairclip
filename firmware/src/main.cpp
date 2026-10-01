@@ -27,7 +27,15 @@ void loop() {
   board.poll();
   if (ble.process()) board.render(configStore.current());
   const input::InputEvent event = board.consumeEvent();
-  if (event == input::InputEvent::None) return;
+  if (event == input::InputEvent::None) {
+    // Keep the loop cooperative without changing its GPIO responsiveness.
+    // Timed work is still driven by elapsed time in its owning subsystem.
+    const uint32_t now = millis();
+    const uint32_t nextBoard = board.nextWorkDelayMs(now);
+    const uint32_t nextBle = ble.nextWorkDelayMs(now);
+    if (min(nextBoard, nextBle) > 0) delay(1);
+    return;
+  }
 
   device::DeviceConfig next = configStore.current();
   bool configurationChanged = false;
@@ -83,7 +91,7 @@ void loop() {
       board.showBatteryStatus();
       break;
     case input::InputEvent::BothButtonsLongPressed:
-      Serial.println("Both buttons long: entering deep sleep");
+      Serial.println("Sleep gesture recognized");
       ble.end();
       board.enterLowPowerSleep();
     case input::InputEvent::None:

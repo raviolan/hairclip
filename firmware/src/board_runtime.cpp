@@ -34,6 +34,45 @@ constexpr uint16_t kSwipeSpeedMaximum = 200;
 constexpr uint32_t kBlinkIntervalMs = 600;
 constexpr char kEmptyMessage[] = "-";
 
+bool buttonsAreReleased() {
+  return digitalRead(kLowerButtonGpio) != kButtonActiveLevel &&
+         digitalRead(kUpperButtonGpio) != kButtonActiveLevel;
+}
+
+struct WakeButton {
+  uint8_t pin;
+  bool rawPressed;
+  bool stablePressed;
+  uint32_t changedAtMs;
+};
+
+void updateWakeButton(WakeButton &button, uint32_t now) {
+  const bool rawPressed = digitalRead(button.pin) == kButtonActiveLevel;
+  if (rawPressed != button.rawPressed) {
+    button.rawPressed = rawPressed;
+    button.changedAtMs = now;
+  }
+  if (button.rawPressed != button.stablePressed && now - button.changedAtMs >= kDebounceMs)
+    button.stablePressed = button.rawPressed;
+}
+
+void waitForReleasedButtons() {
+  Serial.println("Sleep: waiting for both buttons to be released");
+  uint32_t releasedSinceMs = 0;
+  while (true) {
+    const uint32_t now = millis();
+    if (!buttonsAreReleased()) {
+      releasedSinceMs = 0;
+    } else if (!releasedSinceMs) {
+      releasedSinceMs = now;
+    } else if (now - releasedSinceMs >= kDebounceMs) {
+      Serial.println("Sleep: both buttons released and debounced");
+      return;
+    }
+    delay(5);
+  }
+}
+
 #if defined(HAIRCLIP_TEXT_DIAGNOSTICS)
 void logTextBytes(const char *label, const String &text) {
   Serial.printf("TEXT DIAG %s bytes:", label);
@@ -75,7 +114,7 @@ void logApostropheGlyph(const lgfx::GFXfont *font) {
 
 namespace hardware {
 
-BoardRuntime::BoardRuntime() : sprite_(&display_) {}
+BoardRuntime::BoardRuntime() : sprite_(&display_), tickerBand_(&display_) {}
 
 void BoardRuntime::begin() {
   pinMode(kLowerButtonGpio, INPUT_PULLUP);
@@ -83,7 +122,10 @@ void BoardRuntime::begin() {
   const bool wokeFromButton = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
   // ESP32-S3 EXT1 can only use ANY_LOW, so validate the second button before
   // starting display/BLE work. A lone button wake waits for release and sleeps.
-  if (wokeFromButton && !validateWakeChord()) enterLowPowerSleep();
+  if (wokeFromButton && !validateWakeChord()) {
+    Serial.println("Returning to deep sleep after wake rejection");
+    enterLowPowerSleep();
+  }
   pinMode(kDisplayPowerPin, OUTPUT);
   digitalWrite(kDisplayPowerPin, HIGH);
   const uint32_t now = millis();
@@ -157,6 +199,7 @@ void BoardRuntime::render(const device::DeviceConfig &config) {
   const device::FontSize previousFont = config_.displayMode == device::DisplayMode::Ticker ? config_.swipeFontSize : config_.flashFontSize;
   const bool textLayoutChanged = orientationChanged || device::activeMessage(config) != device::activeMessage(config_) ||
       nextFont != previousFont || config.displayMode != config_.displayMode ||
+      config.theme != config_.theme ||
       (config.displayMode == device::DisplayMode::Ticker && config.tickerSpeed != config_.tickerSpeed) ||
       (config.displayMode == device::DisplayMode::Blink && (config.flashSpeed != config_.flashSpeed ||
           config.flashType != config_.flashType || config.flashColorA != config_.flashColorA ||
@@ -168,6 +211,7 @@ void BoardRuntime::render(const device::DeviceConfig &config) {
   display_.setBrightness(brightnessToPwm(config_.brightness));
   if (orientationChanged) display_.setRotation(config_.orientation == device::Orientation::PlugFacingRight ? 1 : 3);
   if (wasVisualTheme && !willBeVisualTheme) closeVisualTheme();
+  if (willBeVisualTheme || config.displayMode == device::DisplayMode::Blink) releaseTickerBand();
   if (willBeVisualTheme) {
     if (!wasVisualTheme || visualThemeChanged) resetVisualTheme(millis());
     else drawVisualThemeFrame();
@@ -213,6 +257,36 @@ void BoardRuntime::tick(uint32_t nowMs) {
   tickerX_ = static_cast<int32_t>(tickerXQ16_ >> 16);
   if (tickerX_ + tickerTextWidth_ < 0) { tickerXQ16_ = static_cast<int64_t>(kDisplayWidth) << 16; tickerX_ = kDisplayWidth; }
   drawTickerFrame();
+}
+
+uint32_t BoardRuntime::nextWorkDelayMs(uint32_t now) const {
+  uint32_t delayMs = UINT32_MAX;
+  const auto until = [now](uint32_t deadline) {
+    return deadline > now ? deadline - now : 0U;
+  };
+  // Button edges still receive a poll every millisecond from loop(), but
+  // exposing their deadlines keeps the idle decision honest and local.
+  const auto buttonDelay = [&](const Button &button) {
+    if (button.rawPressed != button.stablePressed)
+      delayMs = min(delayMs, until(button.changedAtMs + kDebounceMs));
+    if (button.stablePressed && !button.longPressSent && !button.suppressed)
+      delayMs = min(delayMs, until(button.pressedAtMs + kButtonLongPressMs));
+  };
+  buttonDelay(lowerButton_);
+  buttonDelay(upperButton_);
+  if (chordState_ == ChordState::CandidateSimultaneousShortPress)
+    delayMs = min(delayMs, until(chordFirstPressedAtMs_ + kButtonChordWindowMs));
+  if (chordState_ == ChordState::BothButtonHold)
+    delayMs = min(delayMs, until(chordFirstPressedAtMs_ + kButtonLongPressMs));
+  if (batteryStatusVisible_) return min(delayMs, until(batteryStatusUntilMs_));
+  if (config_.contentMode == device::ContentMode::VisualTheme) {
+    if (!visualDecoder_.isStatic() || !visualDecoder_.hasPresentedFrame())
+      delayMs = min(delayMs, until(visualFrameChangedAtMs_ + visualFrameDelayMs_));
+    return delayMs;
+  }
+  if (config_.displayMode == device::DisplayMode::Blink)
+    return min(delayMs, until(blinkChangedAtMs_ + blinkIntervalMs()));
+  return min(delayMs, until(lastFrameMs_ + kFrameIntervalMs));
 }
 
 void BoardRuntime::updateButton(Button &button, uint32_t now) {
@@ -312,21 +386,55 @@ void BoardRuntime::queueEvent(input::InputEvent event) {
 bool BoardRuntime::buttonsReleased() const { return !lowerButton_.stablePressed && !upperButton_.stablePressed; }
 
 bool BoardRuntime::validateWakeChord() {
-  const uint32_t deadline = millis() + kButtonChordWindowMs;
-  uint32_t bothStableSince = 0;
-  while (millis() < deadline) {
-    const bool bothPressed = digitalRead(kLowerButtonGpio) == kButtonActiveLevel &&
-                             digitalRead(kUpperButtonGpio) == kButtonActiveLevel;
-    if (bothPressed) {
-      if (!bothStableSince) bothStableSince = millis();
-      if (millis() - bothStableSince >= kDebounceMs) return true;
-    } else bothStableSince = 0;
+  Serial.println("EXT1 wake detected; validating two-button hold");
+  const uint32_t wakeStartedAtMs = millis();
+  WakeButton lower = {kLowerButtonGpio, false, false, wakeStartedAtMs};
+  WakeButton upper = {kUpperButtonGpio, false, false, wakeStartedAtMs};
+  bool firstButtonSeen = false;
+  bool lowerWasFirst = false;
+  bool upperWasFirst = false;
+  uint32_t firstPressedAtMs = 0;
+  bool chordRecognized = false;
+
+  while (true) {
+    const uint32_t now = millis();
+    updateWakeButton(lower, now);
+    updateWakeButton(upper, now);
+    const bool eitherPressed = lower.stablePressed || upper.stablePressed;
+    const bool bothPressed = lower.stablePressed && upper.stablePressed;
+
+    if (!firstButtonSeen) {
+      if (eitherPressed) {
+        firstButtonSeen = true;
+        lowerWasFirst = lower.stablePressed;
+        upperWasFirst = upper.stablePressed;
+        firstPressedAtMs = now;
+      } else if (now - wakeStartedAtMs > kButtonChordWindowMs) {
+        Serial.println("Wake gesture rejected: no held button chord");
+        return false;
+      }
+    } else if (!chordRecognized) {
+      if ((lowerWasFirst && !lower.stablePressed) || (upperWasFirst && !upper.stablePressed)) {
+        Serial.println("Wake gesture rejected: first button released before chord");
+        return false;
+      }
+      if (!eitherPressed || now - firstPressedAtMs > kButtonChordWindowMs) {
+        Serial.println("Wake gesture rejected: second button missed chord window");
+        return false;
+      }
+      if (bothPressed) chordRecognized = true;
+    } else {
+      if (!bothPressed) {
+        Serial.println("Wake gesture rejected: chord released before long hold");
+        return false;
+      }
+      if (now - firstPressedAtMs >= kButtonLongPressMs) {
+        Serial.println("Wake gesture accepted");
+        return true;
+      }
+    }
     delay(5);
   }
-  // Do not re-enter deep sleep while the ANY_LOW wake condition is active.
-  while (digitalRead(kLowerButtonGpio) == kButtonActiveLevel || digitalRead(kUpperButtonGpio) == kButtonActiveLevel) delay(5);
-  Serial.println("Rejected single-button deep-sleep wake");
-  return false;
 }
 
 void BoardRuntime::showBatteryStatus() {
@@ -387,17 +495,30 @@ void BoardRuntime::drawBatteryStatusOverlay() {
   pinMode(kDisplayPowerPin, OUTPUT);
   digitalWrite(kDisplayPowerPin, LOW);
   const uint64_t buttonMask = (UINT64_C(1) << kLowerButtonGpio) | (UINT64_C(1) << kUpperButtonGpio);
-  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-  const esp_err_t wakeResult = esp_sleep_enable_ext1_wakeup(buttonMask, ESP_EXT1_WAKEUP_ANY_LOW);
-  if (wakeResult != ESP_OK) {
-    Serial.printf("EXT1 wake configuration failed: %d; restarting safely\n", static_cast<int>(wakeResult));
-    delay(20);
-    ESP.restart();
+  while (true) {
+    // EXT1 ANY_LOW is level-triggered, so the wake source must never be armed
+    // while the sleep chord is still held (or while a new press is in flight).
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+    waitForReleasedButtons();
+    const esp_err_t wakeResult = esp_sleep_enable_ext1_wakeup(buttonMask, ESP_EXT1_WAKEUP_ANY_LOW);
+    if (wakeResult != ESP_OK) {
+      Serial.printf("EXT1 wake configuration failed: %d; restarting safely\n", static_cast<int>(wakeResult));
+      delay(20);
+      ESP.restart();
+    }
+    // Cover the interval between release debouncing and deep-sleep entry. A
+    // newly asserted level restarts the release wait; a later race is still
+    // rejected on wake unless it completes the full validated hold.
+    delay(kDebounceMs);
+    if (!buttonsAreReleased()) {
+      Serial.println("Sleep: button asserted while arming wake source; waiting again");
+      esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_EXT1);
+      continue;
+    }
+    Serial.println("Wake source armed: EXT1 ANY_LOW, two-button hold validated after wake");
+    Serial.println("Entering ESP32-S3 deep sleep");
+    esp_deep_sleep_start();
   }
-  Serial.println("Entering ESP32-S3 deep sleep; EXT1 ANY_LOW wake is software-validated as a two-button chord");
-  delay(20);
-  esp_deep_sleep_start();
-  while (true) delay(1000);
 }
 
 input::InputEvent BoardRuntime::logicalEvent(RawButton raw, bool pressed) const {
@@ -409,20 +530,47 @@ input::InputEvent BoardRuntime::logicalEvent(RawButton raw, bool pressed) const 
 
 void BoardRuntime::resetTicker(uint32_t nowMs) {
   const String rawMessage = device::activeMessage(config_).isEmpty() ? String(kEmptyMessage) : device::activeMessage(config_);
-  const String message = normalizeDisplayText(rawMessage);
+  tickerMessage_ = normalizeDisplayText(rawMessage);
 #if defined(HAIRCLIP_TEXT_DIAGNOSTICS)
   logTextBytes("active-message", rawMessage);
-  logTextBytes("display-message", message);
+  logTextBytes("display-message", tickerMessage_);
 #endif
   blinkVisible_ = true;
   blinkChangedAtMs_ = nowMs;
   if (config_.displayMode == device::DisplayMode::Blink && config_.flashType == device::FlashType::Text && config_.textFlashMode == device::TextFlashMode::Brainwash) resetBrainwash();
   else { brainwashMessage_ = ""; brainwashTokenCount_ = 0; brainwashTokenIndex_ = 0; }
-  if (spriteReady_) { sprite_.setFont(messageFont()); tickerTextWidth_ = sprite_.textWidth(message); }
-  else { display_.setFont(messageFont()); tickerTextWidth_ = display_.textWidth(message); }
+  tickerFont_ = messageFont();
+  tickerColor_ = themeColor(config_.theme);
+  if (spriteReady_) { sprite_.setFont(tickerFont_); tickerTextWidth_ = sprite_.textWidth(tickerMessage_); }
+  else { display_.setFont(tickerFont_); tickerTextWidth_ = display_.textWidth(tickerMessage_); }
+  prepareTickerBand();
+  tickerNeedsFullRedraw_ = true;
   tickerXQ16_ = static_cast<int64_t>(kDisplayWidth) << 16;
   tickerX_ = kDisplayWidth;
   lastFrameMs_ = nowMs;
+}
+
+void BoardRuntime::prepareTickerBand() {
+  releaseTickerBand();
+  if (!spriteReady_ || config_.displayMode != device::DisplayMode::Ticker) return;
+  // LovyanGFX's font height is its complete datum box. Two pixels of guard on
+  // each side cover generated-font offset rounding while retaining the exact
+  // top-left draw coordinate used by the full-frame renderer.
+  sprite_.setFont(tickerFont_);
+  const int32_t fontHeight = sprite_.fontHeight();
+  tickerY_ = (kDisplayHeight - fontHeight) / 2;
+  tickerBandY_ = max<int32_t>(0, tickerY_ - 2);
+  const int32_t bottom = min<int32_t>(kDisplayHeight, tickerY_ + fontHeight + 2);
+  tickerBandHeight_ = static_cast<uint16_t>(bottom - tickerBandY_);
+  tickerBand_.setColorDepth(16);
+  tickerBandReady_ = tickerBand_.createSprite(kDisplayWidth, tickerBandHeight_) != nullptr;
+  if (!tickerBandReady_) Serial.println("Ticker band allocation failed; using full-frame ticker");
+}
+
+void BoardRuntime::releaseTickerBand() {
+  if (tickerBandReady_) tickerBand_.deleteSprite();
+  tickerBandReady_ = false;
+  tickerBandHeight_ = 0;
 }
 
 void BoardRuntime::resetVisualTheme(uint32_t nowMs) {
@@ -474,14 +622,22 @@ void BoardRuntime::drawTickerFrame() {
     else drawBlinkFrame();
     return;
   }
-  const String message = displayMessage();
-  const uint32_t color = themeColor(config_.theme);
-  sprite_.fillScreen(color);
-  sprite_.setFont(messageFont());
-  sprite_.setTextColor(TFT_BLACK, color);
-  sprite_.setTextDatum(lgfx::top_left);
-  sprite_.drawString(message, tickerX_, (kDisplayHeight - sprite_.fontHeight()) / 2);
-  sprite_.pushSprite(0, 0);
+  if (tickerNeedsFullRedraw_ || !tickerBandReady_) {
+    sprite_.fillScreen(tickerColor_);
+    sprite_.setFont(tickerFont_);
+    sprite_.setTextColor(TFT_BLACK, tickerColor_);
+    sprite_.setTextDatum(lgfx::top_left);
+    sprite_.drawString(tickerMessage_, tickerX_, tickerY_);
+    sprite_.pushSprite(0, 0);
+    tickerNeedsFullRedraw_ = false;
+    return;
+  }
+  tickerBand_.fillScreen(tickerColor_);
+  tickerBand_.setFont(tickerFont_);
+  tickerBand_.setTextColor(TFT_BLACK, tickerColor_);
+  tickerBand_.setTextDatum(lgfx::top_left);
+  tickerBand_.drawString(tickerMessage_, tickerX_, tickerY_ - tickerBandY_);
+  tickerBand_.pushSprite(0, tickerBandY_);
 }
 
 void BoardRuntime::drawBlinkFrame() {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stdint.h>
+
 #include "device/device_config.h"
 namespace device { class ConfigStore; }
 
@@ -13,6 +15,7 @@ class BleConfigService final {
   // Releases NimBLE before deep sleep. begin() recreates the service after wake.
   void end();
   bool process();
+  uint32_t nextWorkDelayMs(uint32_t nowMs) const;
   void ingest(const String &frame);
   void publish(const device::DeviceConfig &config, bool deferFirstChunk = false);
   const char *deviceName() const;
