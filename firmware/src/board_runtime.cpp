@@ -28,8 +28,11 @@ constexpr uint16_t kBatteryPresentMaximumMv = 4300;
 constexpr uint16_t kBatteryEmptyMv = 3300;
 constexpr uint16_t kBatteryFullMv = 4200;
 constexpr uint32_t kFrameIntervalMs = 33;
-constexpr uint16_t kSwipeMinPixelsPerSecond = 18;
-constexpr uint16_t kSwipeMaxPixelsPerSecond = 180;
+// Physical LCD calibration. The companion mirrors this integer mapping so a
+// logical 320px trajectory has the same elapsed-time displacement everywhere.
+constexpr uint16_t kPhysicalSwipeMinPixelsPerSecond = 36;
+constexpr uint16_t kPhysicalSwipeMidPixelsPerSecond = 198;
+constexpr uint16_t kPhysicalSwipeMaxPixelsPerSecond = 360;
 constexpr uint16_t kSwipeSpeedMaximum = 200;
 constexpr uint32_t kBlinkIntervalMs = 600;
 constexpr char kEmptyMessage[] = "-";
@@ -197,15 +200,15 @@ void BoardRuntime::render(const device::DeviceConfig &config) {
   const bool orientationChanged = config.orientation != config_.orientation;
   const device::FontSize nextFont = config.displayMode == device::DisplayMode::Ticker ? config.swipeFontSize : config.flashFontSize;
   const device::FontSize previousFont = config_.displayMode == device::DisplayMode::Ticker ? config_.swipeFontSize : config_.flashFontSize;
-  const bool textLayoutChanged = orientationChanged || device::activeMessage(config) != device::activeMessage(config_) ||
+  const bool tickerLifecycleChanged = orientationChanged || device::activeMessage(config) != device::activeMessage(config_) ||
       nextFont != previousFont || config.displayMode != config_.displayMode ||
-      config.theme != config_.theme ||
-      (config.displayMode == device::DisplayMode::Ticker && config.tickerSpeed != config_.tickerSpeed) ||
-      (config.displayMode == device::DisplayMode::Blink && (config.flashSpeed != config_.flashSpeed ||
+      config.contentMode != config_.contentMode;
+  const bool tickerThemeChanged = config.theme != config_.theme;
+  const bool blinkContentChanged = config.displayMode == device::DisplayMode::Blink && (tickerThemeChanged ||
+      config.flashSpeed != config_.flashSpeed ||
           config.flashType != config_.flashType || config.flashColorA != config_.flashColorA ||
           config.flashColorB != config_.flashColorB ||
-          (config.flashType == device::FlashType::Text && config.textFlashMode != config_.textFlashMode))) ||
-      config.contentMode != config_.contentMode;
+          (config.flashType == device::FlashType::Text && config.textFlashMode != config_.textFlashMode));
   const bool visualThemeChanged = config.activeVisualTheme != config_.activeVisualTheme;
   config_ = config;
   display_.setBrightness(brightnessToPwm(config_.brightness));
@@ -216,7 +219,15 @@ void BoardRuntime::render(const device::DeviceConfig &config) {
     if (!wasVisualTheme || visualThemeChanged) resetVisualTheme(millis());
     else drawVisualThemeFrame();
   } else {
-    if (textLayoutChanged) resetTicker(millis());
+    if (tickerLifecycleChanged || blinkContentChanged) {
+      resetTicker(millis());
+    } else if (config_.displayMode == device::DisplayMode::Ticker && tickerThemeChanged) {
+      // Colour is a repaint concern, not ticker lifecycle. Repaint the whole
+      // panel at the current Q16 position so no prior theme colour survives
+      // outside the band, then resume band-only transfers next frame.
+      tickerColor_ = themeColor(config_.theme);
+      tickerNeedsFullRedraw_ = true;
+    }
     drawTickerFrame();
   }
   if (batteryStatusVisible_) drawBatteryStatusOverlay();
@@ -778,7 +789,13 @@ const lgfx::GFXfont *BoardRuntime::messageFont() const {
 }
 
 uint16_t BoardRuntime::tickerPixelsPerSecond() const {
-  return kSwipeMinPixelsPerSecond + ((kSwipeMaxPixelsPerSecond - kSwipeMinPixelsPerSecond) * config_.tickerSpeed + kSwipeSpeedMaximum / 2) / kSwipeSpeedMaximum;
+  static_assert(kPhysicalSwipeMidPixelsPerSecond ==
+                    kPhysicalSwipeMinPixelsPerSecond +
+                        (kPhysicalSwipeMaxPixelsPerSecond - kPhysicalSwipeMinPixelsPerSecond) / 2,
+                "Physical Swipe mapping must remain linear at speed 100");
+  return kPhysicalSwipeMinPixelsPerSecond +
+      ((kPhysicalSwipeMaxPixelsPerSecond - kPhysicalSwipeMinPixelsPerSecond) * config_.tickerSpeed +
+       kSwipeSpeedMaximum / 2) / kSwipeSpeedMaximum;
 }
 
 uint32_t BoardRuntime::blinkIntervalMs() const { return 1000 - config_.flashSpeed * 8; }

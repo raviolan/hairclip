@@ -4,7 +4,9 @@ export { visualThemeIds } from './generated/visualThemeCatalog';
 export type { VisualThemeId } from './generated/visualThemeCatalog';
 export type ThemeId = (typeof themeIds)[number]; export type Orientation = 'plugFacingRight' | 'plugFacingLeft'; export type DisplayMode = 'ticker' | 'blink'; export type FlashType = 'text' | 'color'; export type TextFlashMode = 'fullFrontal' | 'brainwash';
 export const fontSizes = [20, 30, 40, 50, 60] as const; export type FontSize = (typeof fontSizes)[number];
-export const MAX_MESSAGE_LENGTH = 80, MAX_MESSAGES = 8, MIN_BRIGHTNESS = 10, MAX_BRIGHTNESS = 100, SWIPE_SPEED_MAX = 200, MIN_SWIPE_PIXELS_PER_SECOND = 18, MAX_SWIPE_PIXELS_PER_SECOND = 180, BLINK_INTERVAL_MS = 600;
+export const MAX_MESSAGE_LENGTH = 80, MAX_MESSAGES = 8, MIN_BRIGHTNESS = 10, MAX_BRIGHTNESS = 100, SWIPE_SPEED_MAX = 200,
+  // Mirrors BoardRuntime's physical LCD calibration: 0→36, 100→198, 200→360 logical px/s.
+  MIN_SWIPE_PIXELS_PER_SECOND = 36, MAX_SWIPE_PIXELS_PER_SECOND = 360, BLINK_INTERVAL_MS = 600;
 export interface DeviceConfig { messages: string[]; activeMessageIndex: number; theme: ThemeId; quickThemeRotation: ThemeId[]; brightness: number; orientation: Orientation; displayMode: DisplayMode; tickerSpeed: number; fontSize: FontSize; swipeFontSize: FontSize; flashFontSize: FontSize; flashSpeed: number; flashType: FlashType; textFlashMode: TextFlashMode; flashColorA: ThemeId; flashColorB: ThemeId; contentMode: 'text' | 'visualTheme'; activeVisualTheme: VisualThemeId; visualThemeRotation: VisualThemeId[]; }
 export const themeColors: Record<ThemeId, string> = { GASLIGHT: '#DECE11', BADDIE: '#B4DD13', 'BEST FRIENDS 4EVER': '#BFF4E0', CASH$FLOW: '#BA66ED', BOOBZ: '#B00B50', 'IDK IT WAS JUST CUTE': '#39D4FC', 'PRINCESS TOADSTOOL': '#FF3EE6', PEACH: '#FFB1E2' };
 export const defaultDeviceConfig: DeviceConfig = { messages: ['Hello from Hairclip'], activeMessageIndex: 0, theme: 'GASLIGHT', quickThemeRotation: ['GASLIGHT', 'BADDIE', 'BEST FRIENDS 4EVER'], brightness: 80, orientation: 'plugFacingRight', displayMode: 'ticker', tickerSpeed: 50, fontSize: 30, swipeFontSize: 30, flashFontSize: 30, flashSpeed: 50, flashType: 'text', textFlashMode: 'fullFrontal', flashColorA: 'BOOBZ', flashColorB: 'BEST FRIENDS 4EVER', contentMode: 'text', activeVisualTheme: visualThemeIds[0], visualThemeRotation: [visualThemeIds[0]] };
@@ -16,7 +18,9 @@ const validTextFlashMode = (v: unknown): v is TextFlashMode => v === 'fullFronta
 const validContentMode = (v: unknown): v is DeviceConfig['contentMode'] => v === 'text' || v === 'visualTheme';
 const validVisualTheme = (v: unknown): v is VisualThemeId => visualThemeIds.includes(v as VisualThemeId);
 const validVisualRotation = (v: unknown): v is VisualThemeId[] => Array.isArray(v) && v.length >= 1 && v.length <= visualThemeIds.length && v.every(validVisualTheme) && new Set(v).size === v.length;
-export const tickerPixelsPerSecond = (speed: number) => MIN_SWIPE_PIXELS_PER_SECOND + ((MAX_SWIPE_PIXELS_PER_SECOND - MIN_SWIPE_PIXELS_PER_SECOND) * speed) / SWIPE_SPEED_MAX;
+// BoardRuntime rounds this same linear mapping to an integer px/s before its
+// Q16 elapsed-time update. Keep preview trajectories exactly device-parity.
+export const tickerPixelsPerSecond = (speed: number) => Math.round(MIN_SWIPE_PIXELS_PER_SECOND + ((MAX_SWIPE_PIXELS_PER_SECOND - MIN_SWIPE_PIXELS_PER_SECOND) * speed) / SWIPE_SPEED_MAX);
 export const flashIntervalMs = (speed: number) => 1000 - speed * 8;
 const validTickerSpeed = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 200;
 const validFlashSpeed = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100;

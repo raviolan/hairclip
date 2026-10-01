@@ -68,6 +68,8 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
   const tickerXRef = useRef(DEVICE_SCREEN_WIDTH);
   const tickerTextWidthRef = useRef(0);
   const lastTickerTickAtRef = useRef(0);
+  const tickerSpeedRef = useRef(config.tickerSpeed);
+  tickerSpeedRef.current = config.tickerSpeed;
   const message = config.messages[config.activeMessageIndex] ?? '';
   const fontSize = activeFontSize(config);
   const scale = width / DEVICE_SCREEN_WIDTH;
@@ -92,14 +94,13 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
     };
     reset();
     if (config.contentMode !== 'text' || config.displayMode !== 'ticker') return;
-    const pixelsPerSecond = tickerPixelsPerSecond(config.tickerSpeed);
     const tick = () => {
       const now = Date.now();
       const elapsedMilliseconds = now - lastTickerTickAtRef.current;
       lastTickerTickAtRef.current = now;
       // Number retains the fractional position, equivalent to the device's Q16
       // accumulator. Coordinates stay logical until the render transform below.
-      let next = tickerXRef.current - pixelsPerSecond * elapsedMilliseconds / 1000;
+      let next = tickerXRef.current - tickerPixelsPerSecond(tickerSpeedRef.current) * elapsedMilliseconds / 1000;
       if (next + tickerTextWidthRef.current < 0) next = DEVICE_SCREEN_WIDTH;
       tickerXRef.current = next;
       setTickerX(next);
@@ -107,7 +108,7 @@ export function DevicePreview({ config }: { config: DeviceConfig }) {
     const interval = setInterval(tick, PREVIEW_TICKER_CADENCE_MS);
     return () => clearInterval(interval);
   // Message text is intentionally excluded: typing must not restart the ticker.
-  }, [width, config.contentMode, config.activeMessageIndex, config.displayMode, config.tickerSpeed, config.swipeFontSize, config.orientation]);
+  }, [width, config.contentMode, config.activeMessageIndex, config.displayMode, config.swipeFontSize, config.orientation]);
   const screenColor = config.displayMode === 'blink' && config.flashType === 'color'
     ? previewThemeColors[visible ? config.flashColorA : config.flashColorB]
     : previewThemeColors[config.theme];
