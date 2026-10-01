@@ -9,6 +9,9 @@ namespace hardware {
 
 class BoardRuntime final : public input::InputSource, public render::Renderer {
  public:
+  // A five-millisecond poll cadence keeps physical input responsive while
+  // allowing the cooperative idle task to run between unchanged samples.
+  static constexpr uint32_t kInputPollingIntervalMs = 5;
   BoardRuntime();
   void begin() override;
   void poll() override;
@@ -84,6 +87,7 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   LGFX_Sprite tickerBand_;
   Button lowerButton_;
   Button upperButton_;
+  uint32_t lastButtonPollAtMs_ = 0;
   device::DeviceConfig config_ = device::defaultConfig();
   static constexpr uint8_t kEventQueueSize = 8;
   input::InputEvent eventQueue_[kEventQueueSize] = {};

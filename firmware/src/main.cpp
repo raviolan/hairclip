@@ -28,12 +28,13 @@ void loop() {
   if (ble.process()) board.render(configStore.current());
   const input::InputEvent event = board.consumeEvent();
   if (event == input::InputEvent::None) {
-    // Keep the loop cooperative without changing its GPIO responsiveness.
-    // Timed work is still driven by elapsed time in its owning subsystem.
+    // Yield until the nearest owner deadline, never beyond the next physical
+    // input sample. Timed work continues to use elapsed time in its owner.
     const uint32_t now = millis();
     const uint32_t nextBoard = board.nextWorkDelayMs(now);
     const uint32_t nextBle = ble.nextWorkDelayMs(now);
-    if (min(nextBoard, nextBle) > 0) delay(1);
+    const uint32_t idleDelay = min(hardware::BoardRuntime::kInputPollingIntervalMs, min(nextBoard, nextBle));
+    if (idleDelay > 0) delay(idleDelay);
     return;
   }
 

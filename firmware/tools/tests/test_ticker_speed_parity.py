@@ -26,6 +26,13 @@ class TickerSpeedParityTests(unittest.TestCase):
             self.assertEqual(expected, firmware_pixels_per_second)
             self.assertEqual(firmware_pixels_per_second, companion_pixels_per_second)
 
+    def test_input_polling_has_a_five_millisecond_deadline(self):
+        header = (ROOT / "firmware" / "include" / "hardware" / "board_runtime.h").read_text()
+        firmware = FIRMWARE.read_text()
+        self.assertRegex(header, r"kInputPollingIntervalMs = 5")
+        self.assertIn("now - lastButtonPollAtMs_ < kInputPollingIntervalMs", firmware)
+        self.assertIn("until(lastButtonPollAtMs_ + kInputPollingIntervalMs)", firmware)
+
 
 if __name__ == "__main__":
     unittest.main()

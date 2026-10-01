@@ -136,6 +136,8 @@ void BoardRuntime::begin() {
               digitalRead(kLowerButtonGpio) == kButtonActiveLevel, now, now, 0, false, false, false, false, input::InputEvent::None};
   upperButton_ = {RawButton::UpperGpio14, kUpperButtonGpio, digitalRead(kUpperButtonGpio) == kButtonActiveLevel,
               digitalRead(kUpperButtonGpio) == kButtonActiveLevel, now, now, 0, false, false, false, false, input::InputEvent::None};
+  // Make the first regular loop poll immediately after initialization.
+  lastButtonPollAtMs_ = now - kInputPollingIntervalMs;
   // A valid wake is a fresh boot with the chord still held. Do not make that
   // hold eligible to immediately send the device back to sleep.
   requireReleaseAfterWake_ = wokeFromButton;
@@ -170,6 +172,8 @@ void BoardRuntime::begin() {
 
 void BoardRuntime::poll() {
   const uint32_t now = millis();
+  if (now - lastButtonPollAtMs_ < kInputPollingIntervalMs) return;
+  lastButtonPollAtMs_ = now;
   updateButton(lowerButton_, now);
   updateButton(upperButton_, now);
   updateChord(now);
@@ -273,10 +277,12 @@ void BoardRuntime::tick(uint32_t nowMs) {
 uint32_t BoardRuntime::nextWorkDelayMs(uint32_t now) const {
   uint32_t delayMs = UINT32_MAX;
   const auto until = [now](uint32_t deadline) {
-    return deadline > now ? deadline - now : 0U;
+    const uint32_t remaining = deadline - now;
+    return static_cast<int32_t>(remaining) > 0 ? remaining : 0U;
   };
-  // Button edges still receive a poll every millisecond from loop(), but
-  // exposing their deadlines keeps the idle decision honest and local.
+  // This remains the upper bound on ordinary GPIO polling even when every
+  // other subsystem is idle.
+  delayMs = min(delayMs, until(lastButtonPollAtMs_ + kInputPollingIntervalMs));
   const auto buttonDelay = [&](const Button &button) {
     if (button.rawPressed != button.stablePressed)
       delayMs = min(delayMs, until(button.changedAtMs + kDebounceMs));
