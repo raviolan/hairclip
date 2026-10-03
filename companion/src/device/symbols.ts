@@ -7,6 +7,12 @@ export const symbolLabels: Record<SymbolShortcode, string> = {
   ':face:': '☺︎',
 };
 
+export const symbolInputHints: Record<SymbolShortcode, string> = {
+  ':swirl:': '🌀',
+  ':heart:': 'Heart emoji',
+  ':face:': 'Face emoji',
+};
+
 // Keep this deliberately curated. It is not an emoji classifier: only these
 // sequences are accepted as Hairclip symbols.
 const heartAliases = [

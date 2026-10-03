@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Slider from '@react-native-community/slider';
-import { Alert, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable } from 'react-native';
+import { Alert, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable, useWindowDimensions } from 'react-native';
 import { useFonts } from 'expo-font';
 
 import { ConfigControls } from './src/components/ConfigControls';
@@ -27,6 +27,7 @@ export default function App() {
   const [devices, setDevices] = useState<HairclipDevice[]>([]);
   const [connectedDevice, setConnectedDevice] = useState<HairclipDevice>();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [previewPinned, setPreviewPinned] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string>();
   const editableRef = useRef(config);
@@ -112,6 +113,8 @@ export default function App() {
     return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Ready when you are</Text><Text style={styles.connectionHint}>Find your Hairclip to save changes to the device.</Text><Pressable style={styles.primaryButton} onPress={() => void findHairclip()}><Text style={styles.primaryButtonText}>Find my Hairclip</Text></Pressable></View>;
   };
   const webLayout = Platform.OS === 'web';
+  const { width: viewportWidth } = useWindowDimensions();
+  const floatingPreviewWidth = Math.min(270, Math.max(148, viewportWidth * 0.44));
   const deviceSection = <View style={styles.card} onLayout={(event) => { deviceCardY.current = event.nativeEvent.layout.y; }}>
     <Text style={styles.sectionTitle}>Device</Text>
     {renderConnectionAction()}
@@ -123,7 +126,7 @@ export default function App() {
     <Pressable style={styles.detailsToggle} onPress={() => setDetailsOpen((open) => !open)}><Text style={styles.detailsToggleText}>Device details</Text><Text style={styles.detailsChevron}>{detailsOpen ? 'Hide' : 'Show'}</Text></Pressable>
     {detailsOpen && <View style={styles.details}><Text style={styles.detailsText}>{simulatorDeviceInfo.model}</Text><Text style={styles.detailsText}>Firmware: {simulatorDeviceInfo.firmwareVersion}</Text><Text style={styles.detailsText}>{simulatorDeviceInfo.source}</Text>{connected && <><Text style={styles.detailsText}>Advertised name: {connectedDevice?.name || 'Hairclip'}</Text><Text selectable style={styles.detailsText}>Device ID: {connectedDevice?.id}</Text></>}</View>}
   </View>;
-  const previewSection = <View style={styles.hero}><Text style={styles.eyebrow}>YOUR DISPLAY</Text><DevicePreview config={config} />{config.contentMode === 'text' && <View style={styles.previewColorSwitcher}><Text style={styles.previewColorLabel}>Preview color</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.previewSwatchesScroll} contentContainerStyle={styles.previewSwatches}>{config.quickThemeRotation.map((theme) => { const active = theme === config.theme; const dark = theme === 'BOOBZ'; return <Pressable key={theme} accessibilityRole="radio" accessibilityState={{ selected: active }} accessibilityLabel={`${theme}${active ? ', active preview color' : ', preview color'}`} onPress={() => change({ theme })} style={[styles.previewSwatch, { backgroundColor: themeColors[theme] }, active && styles.previewSwatchActive]}>{active && <Text style={[styles.previewSwatchCheck, dark && styles.previewSwatchCheckDark]}>✓</Text>}</Pressable>; })}</ScrollView></View>}</View>;
+  const previewSection = <View style={styles.hero}><View style={styles.previewHeading}><Text style={styles.eyebrow}>YOUR DISPLAY</Text>{webLayout && <Pressable accessibilityRole="button" accessibilityState={{ selected: previewPinned }} accessibilityLabel={previewPinned ? 'Unpin display preview' : 'Pin display preview'} onPress={() => setPreviewPinned((pinned) => !pinned)} style={[styles.pinToggle, previewPinned && styles.pinToggleSelected]}><Text style={[styles.pinGlyph, previewPinned && styles.pinGlyphSelected]}>{previewPinned ? '◆' : '◇'}</Text><Text style={[styles.pinLabel, previewPinned && styles.pinLabelSelected]}>{previewPinned ? 'Pinned' : 'Pin preview'}</Text></Pressable>}</View><DevicePreview config={config} />{config.contentMode === 'text' && <View style={styles.previewColorSwitcher}><Text style={styles.previewColorLabel}>Preview color</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.previewSwatchesScroll} contentContainerStyle={styles.previewSwatches}>{config.quickThemeRotation.map((theme) => { const active = theme === config.theme; const dark = theme === 'BOOBZ'; return <Pressable key={theme} accessibilityRole="radio" accessibilityState={{ selected: active }} accessibilityLabel={`${theme}${active ? ', active preview color' : ', preview color'}`} onPress={() => change({ theme })} style={[styles.previewSwatch, { backgroundColor: themeColors[theme] }, active && styles.previewSwatchActive]}>{active && <Text style={[styles.previewSwatchCheck, dark && styles.previewSwatchCheckDark]}>✓</Text>}</Pressable>; })}</ScrollView></View>}</View>;
   const shortcutsSection = <View style={styles.shortcuts}><Text style={styles.shortcutsTitle}>Button shortcuts</Text><View style={styles.shortcutGroup}><Text style={styles.shortcutHeading}>TOP BUTTON</Text><Text style={styles.shortcutLine}><Text style={styles.shortcutAction}>Click</Text> Next message (Text mode)</Text><Text style={styles.shortcutLine}><Text style={styles.shortcutAction}>Hold</Text> Flip orientation</Text></View><View style={styles.shortcutGroup}><Text style={styles.shortcutHeading}>BOTTOM BUTTON</Text><Text style={styles.shortcutLine}><Text style={styles.shortcutAction}>Click</Text> Next color in Text mode{`\n`}       Next Visual Theme in Themes mode</Text><Text style={styles.shortcutLine}><Text style={styles.shortcutAction}>Hold</Text> Switch Text ↔ Themes</Text></View><View style={styles.bothShortcuts}><Text style={styles.shortcutHeading}>BOTH BUTTONS</Text><Text style={styles.shortcutLine}><Text style={styles.shortcutAction}>Click</Text> Battery status</Text><Text style={styles.shortcutLine}><Text style={styles.shortcutAction}>Hold</Text> Sleep</Text></View></View>;
 
   if (!fontsLoaded && !fontsError) return <SafeAreaView style={styles.safe} />;
@@ -139,6 +142,12 @@ export default function App() {
       {!webLayout && deviceSection}
       {webLayout && shortcutsSection}
     </ScrollView>
+    {webLayout && previewPinned && <View pointerEvents="box-none" style={styles.floatingPreviewPosition}>
+      <View style={[styles.floatingPreviewCard, { width: floatingPreviewWidth }]}>
+        <View style={styles.floatingPreviewHeading}><Text style={styles.floatingPreviewTitle}>Live preview</Text><Pressable accessibilityRole="button" accessibilityLabel="Unpin display preview" onPress={() => setPreviewPinned(false)} style={styles.floatingPreviewClose}><Text style={styles.floatingPreviewCloseText}>×</Text></Pressable></View>
+        <DevicePreview config={config} compact />
+      </View>
+    </View>}
     <View style={[styles.saveDock, dirty ? styles.saveDockActive : styles.saveDockQuiet]}>
       {dirty ? <><View style={styles.saveCopy}><Text style={styles.saveTitle}>{saving ? 'Saving…' : 'Changes ready'}</Text><Text style={styles.saveHint}>{connected ? (saveMessage || 'Save your display changes to Hairclip.') : 'Connect your Hairclip to save changes.'}</Text></View><Pressable disabled={!connected || saving} onPress={() => void save()} style={[styles.saveButton, (!connected || saving) && styles.saveButtonDisabled]}><Text style={styles.saveButtonText}>{saving ? 'Saving…' : 'Save to Hairclip'}</Text></Pressable></> : <Text style={styles.cleanSaveText}>{connected ? (saveMessage || 'All changes saved') : 'Not connected'}</Text>}
     </View>
@@ -160,7 +169,10 @@ const styles = StyleSheet.create({
   headerStatus: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 5, overflow: 'hidden', backgroundColor: '#e9deed', borderWidth: 1, borderColor: '#cbb8d0', color: MUTED, fontFamily: 'ComicReliefBold', fontSize: 12 },
   headerConnected: { backgroundColor: '#dff4e8', borderColor: '#9ac9ae', color: '#246344' },
   hero: { gap: 9 },
+  previewHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   eyebrow: { marginLeft: 1, color: '#806686', fontFamily: 'PressStart2P', fontSize: 9, lineHeight: 16, letterSpacing: 1 },
+  pinToggle: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 5, borderWidth: 1, borderColor: '#cbb8d0', backgroundColor: '#fffaf2' }, pinToggleSelected: { borderColor: INK, backgroundColor: '#e9deed' }, pinGlyph: { color: MUTED, fontSize: 16, lineHeight: 18 }, pinGlyphSelected: { color: INK }, pinLabel: { color: MUTED, fontFamily: 'ComicReliefBold', fontSize: 11 }, pinLabelSelected: { color: INK },
+  floatingPreviewPosition: { position: 'absolute', top: 8, right: 8, zIndex: 20, alignItems: 'flex-end' }, floatingPreviewCard: { gap: 3, padding: 7, borderRadius: 13, borderWidth: 1, borderColor: '#cbb8d0', backgroundColor: '#fbf6fa', shadowColor: '#25233a', shadowOpacity: .2, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 12 }, floatingPreviewHeading: { minHeight: 27, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 4 }, floatingPreviewTitle: { color: INK, fontFamily: 'ComicReliefBold', fontSize: 11 }, floatingPreviewClose: { width: 30, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 5, backgroundColor: '#e9deed' }, floatingPreviewCloseText: { color: INK, fontFamily: 'ComicReliefBold', fontSize: 21, lineHeight: 24 },
   previewColorSwitcher: { gap: 9, paddingTop: 10, paddingBottom: 4 },
   previewColorLabel: { color: INK, fontFamily: 'PressStart2P', fontSize: 9, lineHeight: 16 },
   previewSwatchesScroll: { width: '100%' },
