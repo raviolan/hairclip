@@ -558,8 +558,8 @@ void BoardRuntime::resetTicker(uint32_t nowMs) {
   else { brainwashMessage_ = ""; brainwashTokenCount_ = 0; brainwashTokenIndex_ = 0; }
   tickerFont_ = messageFont();
   tickerColor_ = themeColor(config_.theme);
-  if (spriteReady_) { sprite_.setFont(tickerFont_); tickerTextWidth_ = sprite_.textWidth(tickerMessage_); }
-  else { display_.setFont(tickerFont_); tickerTextWidth_ = display_.textWidth(tickerMessage_); }
+  tickerLayout_.build(tickerMessage_);
+  tickerTextWidth_ = tickerLayout_.measure(spriteReady_ ? static_cast<lgfx::LovyanGFX &>(sprite_) : static_cast<lgfx::LovyanGFX &>(display_), tickerFont_);
   prepareTickerBand();
   tickerNeedsFullRedraw_ = true;
   tickerXQ16_ = static_cast<int64_t>(kDisplayWidth) << 16;
@@ -644,7 +644,7 @@ void BoardRuntime::drawTickerFrame() {
     sprite_.setFont(tickerFont_);
     sprite_.setTextColor(TFT_BLACK, tickerColor_);
     sprite_.setTextDatum(lgfx::top_left);
-    sprite_.drawString(tickerMessage_, tickerX_, tickerY_);
+    tickerLayout_.draw(sprite_, tickerX_, tickerY_, TFT_BLACK);
     sprite_.pushSprite(0, 0);
     tickerNeedsFullRedraw_ = false;
     return;
@@ -653,7 +653,7 @@ void BoardRuntime::drawTickerFrame() {
   tickerBand_.setFont(tickerFont_);
   tickerBand_.setTextColor(TFT_BLACK, tickerColor_);
   tickerBand_.setTextDatum(lgfx::top_left);
-  tickerBand_.drawString(tickerMessage_, tickerX_, tickerY_ - tickerBandY_);
+  tickerLayout_.draw(tickerBand_, tickerX_, tickerY_ - tickerBandY_, TFT_BLACK);
   tickerBand_.pushSprite(0, tickerBandY_);
 }
 
@@ -662,10 +662,16 @@ void BoardRuntime::drawBlinkFrame() {
   sprite_.fillScreen(color);
   if (blinkVisible_) {
     const String message = displayMessage();
-    sprite_.setFont(messageFont()); sprite_.setTextColor(TFT_BLACK, color); sprite_.setTextDatum(lgfx::middle_center);
+    const lgfx::GFXfont *font = messageFont();
+    sprite_.setFont(font); sprite_.setTextColor(TFT_BLACK, color); sprite_.setTextDatum(lgfx::top_left);
     if (config_.textFlashMode == device::TextFlashMode::Brainwash) {
       if (brainwashTokenCount_ == 0) resetBrainwash();
-      if (brainwashTokenCount_ > 0) sprite_.drawString(brainwashMessage_.substring(brainwashTokenStarts_[brainwashTokenIndex_], brainwashTokenEnds_[brainwashTokenIndex_]), kDisplayWidth / 2, kDisplayHeight / 2);
+      if (brainwashTokenCount_ > 0) {
+        render::SymbolLayout tokenLayout;
+        tokenLayout.build(brainwashTokens_[brainwashTokenIndex_]);
+        const int32_t tokenWidth = tokenLayout.measure(sprite_, font);
+        tokenLayout.draw(sprite_, (kDisplayWidth - tokenWidth) / 2, (kDisplayHeight - sprite_.fontHeight()) / 2, TFT_BLACK);
+      }
       sprite_.pushSprite(0, 0);
       return;
     }
@@ -673,12 +679,18 @@ void BoardRuntime::drawBlinkFrame() {
     // sprite clips it, matching the companion preview rather than splitting it.
     const uint16_t lineHeight = sprite_.fontHeight();
     const uint8_t maxLines = min<uint8_t>(8, max<uint8_t>(1, kDisplayHeight / lineHeight));
-    String lines[8]; String line; String word; uint8_t lineCount = 0;
+    String lines[8]; int32_t lineWidths[8] = {}; String line; String word; uint8_t lineCount = 0;
     const auto appendWord = [&]() {
       if (word.isEmpty()) return;
       if (lineCount >= maxLines) { word = ""; return; }
       const String candidate = line.isEmpty() ? word : line + " " + word;
-      if (!line.isEmpty() && sprite_.textWidth(candidate) > kDisplayWidth) {
+      render::SymbolLayout candidateLayout;
+      candidateLayout.build(candidate);
+      const int32_t candidateWidth = candidateLayout.measure(sprite_, font);
+      if (!line.isEmpty() && candidateWidth > kDisplayWidth) {
+        render::SymbolLayout lineLayout;
+        lineLayout.build(line);
+        lineWidths[lineCount] = lineLayout.measure(sprite_, font);
         lines[lineCount++] = line;
         line = word;  // A too-wide word remains intact and is clipped by the sprite.
       } else line = candidate;
@@ -689,10 +701,18 @@ void BoardRuntime::drawBlinkFrame() {
       if (ch == ' ' || ch == '\n' || ch == '\t') appendWord();
       else word += ch;
     }
-    if (!line.isEmpty() && lineCount < maxLines) lines[lineCount++] = line;
+    if (!line.isEmpty() && lineCount < maxLines) {
+      render::SymbolLayout lineLayout;
+      lineLayout.build(line);
+      lineWidths[lineCount] = lineLayout.measure(sprite_, font);
+      lines[lineCount++] = line;
+    }
     const int32_t y = (kDisplayHeight - lineCount * lineHeight) / 2 + lineHeight / 2;
-    for (uint8_t lineNumber = 0; lineNumber < lineCount; ++lineNumber)
-      sprite_.drawString(lines[lineNumber], kDisplayWidth / 2, y + lineNumber * lineHeight);
+    for (uint8_t lineNumber = 0; lineNumber < lineCount; ++lineNumber) {
+      render::SymbolLayout lineLayout;
+      lineLayout.build(lines[lineNumber]);
+      lineLayout.draw(sprite_, (kDisplayWidth - lineWidths[lineNumber]) / 2, y + lineNumber * lineHeight - lineHeight / 2, TFT_BLACK);
+    }
   }
   sprite_.pushSprite(0, 0);
 }
@@ -701,15 +721,23 @@ void BoardRuntime::resetBrainwash() {
   brainwashMessage_ = displayMessage();
   brainwashTokenCount_ = 0;
   brainwashTokenIndex_ = 0;
+  for (uint8_t i = 0; i < kMaxBrainwashTokens; ++i) brainwashTokens_[i] = "";
   size_t index = 0;
   while (index < brainwashMessage_.length() && brainwashTokenCount_ < kMaxBrainwashTokens) {
     while (index < brainwashMessage_.length() && (brainwashMessage_[index] == ' ' || brainwashMessage_[index] == '\n' || brainwashMessage_[index] == '\t' || brainwashMessage_[index] == '\r')) ++index;
     if (index >= brainwashMessage_.length()) break;
-    const size_t start = index;
-    while (index < brainwashMessage_.length() && brainwashMessage_[index] != ' ' && brainwashMessage_[index] != '\n' && brainwashMessage_[index] != '\t' && brainwashMessage_[index] != '\r') ++index;
-    brainwashTokenStarts_[brainwashTokenCount_] = static_cast<uint8_t>(start);
-    brainwashTokenEnds_[brainwashTokenCount_] = static_cast<uint8_t>(index);
-    ++brainwashTokenCount_;
+    const size_t end = [&]() { size_t value = index; while (value < brainwashMessage_.length() && brainwashMessage_[value] != ' ' && brainwashMessage_[value] != '\n' && brainwashMessage_[value] != '\t' && brainwashMessage_[value] != '\r') ++value; return value; }();
+    String word = brainwashMessage_.substring(index, end);
+    render::SymbolLayout wordLayout;
+    wordLayout.build(word);
+    for (uint8_t run = 0; run < wordLayout.runCount() && brainwashTokenCount_ < kMaxBrainwashTokens; ++run) {
+      const render::SymbolLayout::Run &part = wordLayout.run(run);
+      if (part.kind == render::SymbolLayout::Kind::Text) brainwashTokens_[brainwashTokenCount_++] = part.text;
+      else if (part.kind == render::SymbolLayout::Kind::Heart) brainwashTokens_[brainwashTokenCount_++] = ":heart:";
+      else if (part.kind == render::SymbolLayout::Kind::Face) brainwashTokens_[brainwashTokenCount_++] = ":face:";
+      else brainwashTokens_[brainwashTokenCount_++] = ":swirl:";
+    }
+    index = end;
   }
 }
 

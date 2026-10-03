@@ -3,6 +3,7 @@
 #include "hardware/t_display_s3_display.h"
 #include "input/input_source.h"
 #include "render/renderer.h"
+#include "render/symbol_layout.h"
 #include "hardware/gif_decoder.h"
 
 namespace hardware {
@@ -103,6 +104,7 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   int64_t tickerXQ16_ = 0;
   int32_t tickerTextWidth_ = 0;
   String tickerMessage_;
+  render::SymbolLayout tickerLayout_;
   const lgfx::GFXfont *tickerFont_ = nullptr;
   uint32_t tickerColor_ = TFT_BLACK;
   int32_t tickerY_ = 0;
@@ -124,8 +126,7 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   bool visualErrorLogged_ = false;
   static constexpr uint8_t kMaxBrainwashTokens = 40;
   String brainwashMessage_;
-  uint8_t brainwashTokenStarts_[kMaxBrainwashTokens] = {};
-  uint8_t brainwashTokenEnds_[kMaxBrainwashTokens] = {};
+  String brainwashTokens_[kMaxBrainwashTokens];
   uint8_t brainwashTokenCount_ = 0;
   uint8_t brainwashTokenIndex_ = 0;
 };

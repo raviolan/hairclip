@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
   defaultDeviceConfig,
+  canonicalizeDeviceConfig,
   coerceDeviceConfig,
   isDeviceConfig,
   type DeviceConfig,
@@ -27,7 +28,7 @@ export class SimulatorController implements DeviceConfigController {
   }
 
   async update(change: Partial<DeviceConfig>): Promise<void> {
-    const next = { ...this.config, ...change };
+    const next = canonicalizeDeviceConfig({ ...this.config, ...change });
     if (!isDeviceConfig(next)) return;
     this.config = coerceDeviceConfig(next);
     this.listeners.forEach((listener) => listener(this.config));
