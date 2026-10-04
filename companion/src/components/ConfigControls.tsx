@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Slider from '@react-native-community/slider';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { activeFontSize, fontSizes, MAX_MESSAGE_LENGTH, MAX_MESSAGES, themeColors, themeIds, type DeviceConfig, type ThemeId } from '../device/config';
-import { normalizeHairclipMessage, symbolInputHints, symbolLabels, symbolShortcodes, type SymbolShortcode } from '../device/symbols';
+import { normalizeHairclipMessage, symbolLabels, symbolShortcodes, type SymbolShortcode } from '../device/symbols';
 import { visualThemeAssets, visualThemeCatalog, type VisualThemeId } from '../device/generated/visualThemeCatalog';
 
 const sameMessages = (a: string[], b: string[]) => a.length === b.length && a.every((message, index) => message === b[index]);
@@ -95,7 +95,7 @@ export function ConfigControls({ config, onChange }: { config: DeviceConfig; onC
         return <View key={index} style={[s.messageStrip, active && [s.messageStripActive, activeMessageStyle]]}>
           <Pressable accessibilityRole="button" onPress={() => onChange({ activeMessageIndex: index })} style={s.messageHeading}><Text style={s.messageLabel}>Message {index + 1}</Text><Text style={[s.activeLabel, active && s.activeLabelSelected]}>{active ? 'Active' : 'Set active'}</Text></Pressable>
           <TextInput value={message} maxLength={MAX_MESSAGE_LENGTH * 8} onChangeText={(value) => editMessage(index, value)} style={s.messageInput} />
-          <View style={s.symbolActions}>{symbolShortcodes.map((symbol) => <Pressable key={symbol} accessibilityRole="button" accessibilityLabel={`Insert ${symbol.slice(1, -1)} symbol`} onPress={() => insertSymbol(index, symbol)} style={s.symbolButton}><Text style={s.symbolText}>{symbolLabels[symbol]}</Text></Pressable>)}</View>
+          <View style={[s.symbolActions, { flexWrap: 'wrap' }]}>{symbolShortcodes.map((symbol) => <Pressable key={symbol} accessibilityRole="button" accessibilityLabel={`Insert ${symbol.slice(1, -1)} symbol (${symbol})`} onPress={() => insertSymbol(index, symbol)} style={[s.symbolButton, { minWidth: 62, minHeight: 40 }]}><Text style={s.symbolText}>{symbolLabels[symbol]}</Text><Text style={{ color: MUTED, fontFamily: 'ComicRelief', fontSize: 9 }}>{symbol}</Text></Pressable>)}</View>
           {!!messageErrors[index] && <Text style={s.messageError}>{messageErrors[index]}</Text>}
           <View style={s.messageActions}><Pressable accessibilityLabel="Delete message" disabled={draftMessages.length === 1} onPress={() => { const messages = draftRef.current.filter((_, itemIndex) => itemIndex !== index); setMessages(messages, Math.min(config.activeMessageIndex, messages.length - 1)); }} style={[s.smallAction, s.deleteAction, draftMessages.length === 1 && s.disabled]}><Text style={s.actionText}>Delete</Text></Pressable></View>
         </View>;
@@ -107,7 +107,7 @@ export function ConfigControls({ config, onChange }: { config: DeviceConfig; onC
         </Pressable>
         {symbolsOpen && <View style={s.symbolReferenceList}>{symbolShortcodes.map((symbol) => <View key={symbol} style={s.symbolReferenceRow}>
           <Text style={s.symbolReferenceVisual}>{symbolLabels[symbol]}</Text>
-          <View style={s.symbolReferenceCopy}><Text style={s.symbolReferenceCode}>{symbol}</Text><Text style={s.symbolReferenceHint}>Paste {symbolInputHints[symbol]}</Text></View>
+          <View style={s.symbolReferenceCopy}><Text style={s.symbolReferenceCode}>{symbol}</Text></View>
         </View>)}</View>}
       </View>
       <Text style={s.fieldLabel}>Mode</Text>

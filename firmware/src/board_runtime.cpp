@@ -733,8 +733,11 @@ void BoardRuntime::resetBrainwash() {
     for (uint8_t run = 0; run < wordLayout.runCount() && brainwashTokenCount_ < kMaxBrainwashTokens; ++run) {
       const render::SymbolLayout::Run &part = wordLayout.run(run);
       if (part.kind == render::SymbolLayout::Kind::Text) brainwashTokens_[brainwashTokenCount_++] = part.text;
+      else if (part.kind == render::SymbolLayout::Kind::Star) brainwashTokens_[brainwashTokenCount_++] = ":star:";
+      else if (part.kind == render::SymbolLayout::Kind::Frown) brainwashTokens_[brainwashTokenCount_++] = ":frown:";
+      else if (part.kind == render::SymbolLayout::Kind::Moon) brainwashTokens_[brainwashTokenCount_++] = ":moon:";
+      else if (part.kind == render::SymbolLayout::Kind::Smile) brainwashTokens_[brainwashTokenCount_++] = ":smile:";
       else if (part.kind == render::SymbolLayout::Kind::Heart) brainwashTokens_[brainwashTokenCount_++] = ":heart:";
-      else if (part.kind == render::SymbolLayout::Kind::Face) brainwashTokens_[brainwashTokenCount_++] = ":face:";
       else brainwashTokens_[brainwashTokenCount_++] = ":swirl:";
     }
     index = end;

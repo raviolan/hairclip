@@ -2,15 +2,21 @@
 
 namespace render {
 namespace {
-constexpr uint8_t kHeart[] = {0x66, 0xff, 0xff, 0xff, 0x7e, 0x3c, 0x18, 0x00};
-constexpr uint8_t kFace[]  = {0x3c, 0x42, 0xa5, 0x81, 0xa5, 0x99, 0x42, 0x3c};
-constexpr uint8_t kSwirl[] = {0x18, 0x24, 0x5a, 0xa5, 0xa5, 0x5a, 0x24, 0x18};
+constexpr uint16_t kSwirl[] = {0x1f8, 0x208, 0x5e8, 0x908, 0x978, 0x940, 0x9c0, 0x420, 0x3e0, 0x020, 0x000, 0x000};
+constexpr uint16_t kStar[]  = {0x040, 0x040, 0x0e0, 0x0a0, 0x110, 0x208, 0x7fc, 0x208, 0x208, 0x404, 0x802, 0x000};
+constexpr uint16_t kFrown[] = {0x1f8, 0x204, 0x402, 0x909, 0x909, 0x801, 0x801, 0x891, 0x861, 0x402, 0x204, 0x1f8};
+constexpr uint16_t kMoon[]  = {0x1c0, 0x070, 0x038, 0x018, 0x00c, 0x004, 0x004, 0x00c, 0x018, 0x038, 0x070, 0x1c0};
+constexpr uint16_t kSmile[] = {0x1f8, 0x204, 0x402, 0x909, 0x909, 0x801, 0x801, 0x861, 0x891, 0x402, 0x204, 0x1f8};
+constexpr uint16_t kHeart[] = {0x198, 0x3fc, 0x7fe, 0xfff, 0xfff, 0xfff, 0x7fe, 0x3fc, 0x1f8, 0x0f0, 0x060, 0x000};
 }
 
 SymbolLayout::Kind SymbolLayout::shortcodeAt(const String &value, size_t offset, size_t &length) {
   if (value.startsWith(":swirl:", offset)) { length = 7; return Kind::Swirl; }
+  if (value.startsWith(":star:", offset)) { length = 6; return Kind::Star; }
+  if (value.startsWith(":frown:", offset)) { length = 7; return Kind::Frown; }
+  if (value.startsWith(":moon:", offset)) { length = 6; return Kind::Moon; }
+  if (value.startsWith(":smile:", offset)) { length = 7; return Kind::Smile; }
   if (value.startsWith(":heart:", offset)) { length = 7; return Kind::Heart; }
-  if (value.startsWith(":face:", offset)) { length = 6; return Kind::Face; }
   length = 0; return Kind::Text;
 }
 
@@ -55,13 +61,13 @@ int32_t SymbolLayout::measure(lgfx::LovyanGFX &target, const lgfx::GFXfont *font
 }
 
 void SymbolLayout::drawSymbol(lgfx::LovyanGFX &target, Kind kind, int32_t x, int32_t y, int32_t fontHeight, uint32_t foreground) {
-  const uint8_t *bitmap = kind == Kind::Heart ? kHeart : kind == Kind::Face ? kFace : kSwirl;
-  const int32_t pixel = max<int32_t>(1, fontHeight / 10);
-  const int32_t size = pixel * 8;
+  const uint16_t *bitmap = kind == Kind::Swirl ? kSwirl : kind == Kind::Star ? kStar : kind == Kind::Frown ? kFrown : kind == Kind::Moon ? kMoon : kind == Kind::Smile ? kSmile : kHeart;
+  const int32_t pixel = max<int32_t>(1, fontHeight / 15);
+  const int32_t size = pixel * kBitmapSize;
   const int32_t top = y + (fontHeight - size) / 2;
-  for (uint8_t row = 0; row < 8; ++row)
-    for (uint8_t column = 0; column < 8; ++column)
-      if (bitmap[row] & (0x80 >> column)) target.fillRect(x + column * pixel, top + row * pixel, pixel, pixel, foreground);
+  for (uint8_t row = 0; row < kBitmapSize; ++row)
+    for (uint8_t column = 0; column < kBitmapSize; ++column)
+      if (bitmap[row] & (0x800 >> column)) target.fillRect(x + column * pixel, top + row * pixel, pixel, pixel, foreground);
 }
 
 void SymbolLayout::draw(lgfx::LovyanGFX &target, int32_t x, int32_t y, uint32_t foreground) const {

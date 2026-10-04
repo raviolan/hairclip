@@ -6,10 +6,10 @@
 namespace render {
 
 // ASCII-only Hairclip message layout. The wire representation is intentionally
-// limited to these three shortcodes; no general Unicode glyph fallback exists.
+// limited to the supported shortcodes; no general Unicode glyph fallback exists.
 class SymbolLayout {
  public:
-  enum class Kind : uint8_t { Text, Swirl, Heart, Face };
+  enum class Kind : uint8_t { Text, Swirl, Star, Frown, Moon, Smile, Heart };
   struct Run { Kind kind; String text; int32_t advance; };
   static constexpr uint8_t kMaxRuns = 32;
 
@@ -22,6 +22,7 @@ class SymbolLayout {
 
  private:
   static Kind shortcodeAt(const String &value, size_t offset, size_t &length);
+  static constexpr uint8_t kBitmapSize = 12;
   static int32_t symbolAdvance(int32_t fontHeight) { return fontHeight; }
   static void drawSymbol(lgfx::LovyanGFX &target, Kind kind, int32_t x, int32_t y, int32_t fontHeight, uint32_t foreground);
   void appendText(char character);

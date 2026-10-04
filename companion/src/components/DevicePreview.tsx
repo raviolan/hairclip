@@ -14,15 +14,19 @@ const webNoWrap = { whiteSpace: 'pre' } as unknown as TextStyle;
 // theme IDs, persisted configuration, and BLE payloads remain untouched.
 const previewThemeColors: Record<ThemeId, string> = { GASLIGHT: '#F2E51E', BADDIE: '#C8F31A', 'BEST FRIENDS 4EVER': '#CFFFF0', CASH$FLOW: '#D084FF', BOOBZ: '#E01868', 'IDK IT WAS JUST CUTE': '#42DFFF', 'PRINCESS TOADSTOOL': '#FF7AA8', PEACH: '#FFD0EC' };
 
+const SYMBOL_BITMAP_SIZE = 12;
 const pixels: Record<SymbolShortcode, number[]> = {
-  ':heart:': [0x66, 0xff, 0xff, 0xff, 0x7e, 0x3c, 0x18, 0],
-  ':face:': [0x3c, 0x42, 0xa5, 0x81, 0xa5, 0x99, 0x42, 0x3c],
-  ':swirl:': [0x18, 0x24, 0x5a, 0xa5, 0xa5, 0x5a, 0x24, 0x18],
+  ':swirl:': [0x1f8, 0x208, 0x5e8, 0x908, 0x978, 0x940, 0x9c0, 0x420, 0x3e0, 0x020, 0x000, 0x000],
+  ':star:': [0x040, 0x040, 0x0e0, 0x0a0, 0x110, 0x208, 0x7fc, 0x208, 0x208, 0x404, 0x802, 0x000],
+  ':frown:': [0x1f8, 0x204, 0x402, 0x909, 0x909, 0x801, 0x801, 0x891, 0x861, 0x402, 0x204, 0x1f8],
+  ':moon:': [0x1c0, 0x070, 0x038, 0x018, 0x00c, 0x004, 0x004, 0x00c, 0x018, 0x038, 0x070, 0x1c0],
+  ':smile:': [0x1f8, 0x204, 0x402, 0x909, 0x909, 0x801, 0x801, 0x861, 0x891, 0x402, 0x204, 0x1f8],
+  ':heart:': [0x198, 0x3fc, 0x7fe, 0xfff, 0xfff, 0xfff, 0x7fe, 0x3fc, 0x1f8, 0x0f0, 0x060, 0x000],
 };
 
 function PixelSymbol({ symbol, size }: { symbol: SymbolShortcode; size: number }) {
-  const dot = Math.max(1, Math.floor(size / 10));
-  return <View accessibilityLabel={`${symbol.slice(1, -1)} symbol`} style={{ width: dot * 8, height: dot * 8, marginHorizontal: Math.max(1, dot), flexWrap: 'wrap', flexDirection: 'row' }}>{pixels[symbol].flatMap((row, y) => Array.from({ length: 8 }, (_, x) => <View key={`${x}:${y}`} style={{ width: dot, height: dot, backgroundColor: row & (0x80 >> x) ? '#000' : 'transparent' }} />))}</View>;
+  const dot = Math.max(1, Math.floor(size / 15));
+  return <View accessibilityLabel={`${symbol.slice(1, -1)} symbol`} style={{ width: dot * SYMBOL_BITMAP_SIZE, height: dot * SYMBOL_BITMAP_SIZE, marginHorizontal: Math.max(1, dot), flexWrap: 'wrap', flexDirection: 'row' }}>{pixels[symbol].flatMap((row, y) => Array.from({ length: SYMBOL_BITMAP_SIZE }, (_, x) => <View key={`${x}:${y}`} style={{ width: dot, height: dot, backgroundColor: row & (0x800 >> x) ? '#000' : 'transparent' }} />))}</View>;
 }
 
 function SymbolRuns({ message, fontSize }: { message: string; fontSize: number }) {
