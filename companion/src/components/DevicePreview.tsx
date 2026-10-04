@@ -3,6 +3,7 @@ import { Image, Platform, StyleSheet, Text, View, type TextStyle } from 'react-n
 import { activeFontSize, flashIntervalMs, tickerPixelsPerSecond, type DeviceConfig, type ThemeId } from '../device/config';
 import { tokenizeHairclipMessage, type SymbolShortcode } from '../device/symbols';
 import { visualThemeAssets } from '../device/generated/visualThemeCatalog';
+import { symbolArtwork } from '../device/generated/symbolArtwork';
 
 export const DEVICE_SCREEN_WIDTH = 320, DEVICE_SCREEN_HEIGHT = 170;
 // Keep preview motion quantized like BoardRuntime::tick(), rather than smoothly
@@ -14,19 +15,31 @@ const webNoWrap = { whiteSpace: 'pre' } as unknown as TextStyle;
 // theme IDs, persisted configuration, and BLE payloads remain untouched.
 const previewThemeColors: Record<ThemeId, string> = { GASLIGHT: '#F2E51E', BADDIE: '#C8F31A', 'BEST FRIENDS 4EVER': '#CFFFF0', CASH$FLOW: '#D084FF', BOOBZ: '#E01868', 'IDK IT WAS JUST CUTE': '#42DFFF', 'PRINCESS TOADSTOOL': '#FF7AA8', PEACH: '#FFD0EC' };
 
-const SYMBOL_BITMAP_SIZE = 12;
-const pixels: Record<SymbolShortcode, number[]> = {
-  ':swirl:': [0x1f8, 0x208, 0x5e8, 0x908, 0x978, 0x940, 0x9c0, 0x420, 0x3e0, 0x020, 0x000, 0x000],
-  ':star:': [0x040, 0x040, 0x0e0, 0x0a0, 0x110, 0x208, 0x7fc, 0x208, 0x208, 0x404, 0x802, 0x000],
-  ':frown:': [0x1f8, 0x204, 0x402, 0x909, 0x909, 0x801, 0x801, 0x891, 0x861, 0x402, 0x204, 0x1f8],
-  ':moon:': [0x1c0, 0x070, 0x038, 0x018, 0x00c, 0x004, 0x004, 0x00c, 0x018, 0x038, 0x070, 0x1c0],
-  ':smile:': [0x1f8, 0x204, 0x402, 0x909, 0x909, 0x801, 0x801, 0x861, 0x891, 0x402, 0x204, 0x1f8],
-  ':heart:': [0x198, 0x3fc, 0x7fe, 0xfff, 0xfff, 0xfff, 0x7fe, 0x3fc, 0x1f8, 0x0f0, 0x060, 0x000],
-};
+const SWIRL_BITMAP_SIZE = 16;
+const SWIRL_METRICS = { bitmapWidth: 16, bitmapHeight: 16, scalePercent: 130, maxPixelSize: 2, verticalOffsetPercent: 0, advancePercent: 80, spacingPercent: 8 };
+const swirlPixels = [0x0000, 0x01fc, 0x0004, 0x0004, 0x0004, 0x3fe4, 0x2024, 0x2024, 0x2224, 0x2224, 0x23e4, 0x2004, 0x2004, 0x3ffc, 0x0000, 0x0000];
 
 function PixelSymbol({ symbol, size }: { symbol: SymbolShortcode; size: number }) {
-  const dot = Math.max(1, Math.floor(size / 15));
-  return <View accessibilityLabel={`${symbol.slice(1, -1)} symbol`} style={{ width: dot * SYMBOL_BITMAP_SIZE, height: dot * SYMBOL_BITMAP_SIZE, marginHorizontal: Math.max(1, dot), flexWrap: 'wrap', flexDirection: 'row' }}>{pixels[symbol].flatMap((row, y) => Array.from({ length: SYMBOL_BITMAP_SIZE }, (_, x) => <View key={`${x}:${y}`} style={{ width: dot, height: dot, backgroundColor: row & (0x800 >> x) ? '#000' : 'transparent' }} />))}</View>;
+  if (symbol === ':swirl:') {
+    const metrics = SWIRL_METRICS;
+    const dot = Math.min(metrics.maxPixelSize, Math.max(1, Math.floor(size * metrics.scalePercent / (metrics.bitmapHeight * 100))));
+    const glyphWidth = dot * metrics.bitmapWidth;
+    const glyphHeight = dot * metrics.bitmapHeight;
+    const spacing = Math.ceil(size * metrics.spacingPercent / 100);
+    const advance = Math.max(glyphWidth, Math.round(size * metrics.advancePercent / 100)) + spacing;
+    const horizontalOffset = Math.floor((advance - glyphWidth) / 2);
+    const top = Math.floor((size - glyphHeight) / 2);
+    return <View accessibilityLabel="swirl symbol" style={{ width: advance, height: size, position: 'relative', flexShrink: 0 }}><View style={{ position: 'absolute', left: horizontalOffset, top, width: glyphWidth, height: glyphHeight, flexWrap: 'wrap', flexDirection: 'row' }}>{swirlPixels.flatMap((row, y) => Array.from({ length: SWIRL_BITMAP_SIZE }, (_, x) => <View key={`${x}:${y}`} style={{ width: dot, height: dot, backgroundColor: row & (1 << (metrics.bitmapWidth - 1 - x)) ? '#000' : 'transparent' }} />))}</View></View>;
+  }
+  const artwork = symbolArtwork[symbol];
+  const scale = size / 60;
+  const glyphWidth = Math.max(1, Math.round(artwork.width * scale));
+  const glyphHeight = Math.max(1, Math.round(artwork.height * scale));
+  const advance = Math.max(1, Math.round(artwork.advance * scale));
+  const left = Math.round(artwork.bearingX * scale);
+  const baseline = Math.round(size * artwork.ascent / artwork.lineHeight);
+  const top = baseline + Math.round(artwork.bearingY * scale);
+  return <View accessibilityLabel={`${symbol.slice(1, -1)} symbol`} style={{ width: advance, height: size, position: 'relative', flexShrink: 0 }}><Image source={artwork.image} resizeMode="stretch" style={{ position: 'absolute', left, top, width: glyphWidth, height: glyphHeight }} /></View>;
 }
 
 function SymbolRuns({ message, fontSize }: { message: string; fontSize: number }) {

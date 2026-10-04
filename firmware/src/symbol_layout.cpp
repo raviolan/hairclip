@@ -1,13 +1,45 @@
 #include "render/symbol_layout.h"
+#include "generated/symbol_artwork.h"
 
 namespace render {
 namespace {
-constexpr uint16_t kSwirl[] = {0x1f8, 0x208, 0x5e8, 0x908, 0x978, 0x940, 0x9c0, 0x420, 0x3e0, 0x020, 0x000, 0x000};
-constexpr uint16_t kStar[]  = {0x040, 0x040, 0x0e0, 0x0a0, 0x110, 0x208, 0x7fc, 0x208, 0x208, 0x404, 0x802, 0x000};
-constexpr uint16_t kFrown[] = {0x1f8, 0x204, 0x402, 0x909, 0x909, 0x801, 0x801, 0x891, 0x861, 0x402, 0x204, 0x1f8};
-constexpr uint16_t kMoon[]  = {0x1c0, 0x070, 0x038, 0x018, 0x00c, 0x004, 0x004, 0x00c, 0x018, 0x038, 0x070, 0x1c0};
-constexpr uint16_t kSmile[] = {0x1f8, 0x204, 0x402, 0x909, 0x909, 0x801, 0x801, 0x861, 0x891, 0x402, 0x204, 0x1f8};
-constexpr uint16_t kHeart[] = {0x198, 0x3fc, 0x7fe, 0xfff, 0xfff, 0xfff, 0x7fe, 0x3fc, 0x1f8, 0x0f0, 0x060, 0x000};
+constexpr uint32_t kSwirl[] = {0x0000, 0x01fc, 0x0004, 0x0004, 0x0004, 0x3fe4, 0x2024, 0x2024, 0x2224, 0x2224, 0x23e4, 0x2004, 0x2004, 0x3ffc, 0x0000, 0x0000};
+
+int32_t scaleSourceMetric(int32_t value, int32_t fontHeight) {
+  return value >= 0 ? (value * fontHeight + 30) / 60 : -((-value * fontHeight + 30) / 60);
+}
+
+const hairclip::symbols::Artwork &artworkFor(SymbolLayout::Kind kind) {
+  switch (kind) {
+    case SymbolLayout::Kind::Smile: return hairclip::symbols::kSmile;
+    case SymbolLayout::Kind::Frown: return hairclip::symbols::kFrown;
+    case SymbolLayout::Kind::Moon: return hairclip::symbols::kMoon;
+    case SymbolLayout::Kind::Heart: return hairclip::symbols::kHeart;
+    case SymbolLayout::Kind::Star: return hairclip::symbols::kStar;
+    case SymbolLayout::Kind::Swirl: break;
+    case SymbolLayout::Kind::Text: break;
+  }
+  return hairclip::symbols::kSmile;
+}
+}
+
+SymbolLayout::SymbolMetrics SymbolLayout::swirlMetrics() {
+  return {16, 16, 130, 2, 0, 80, 8};
+}
+
+int32_t SymbolLayout::pixelSize(int32_t fontHeight, const SymbolMetrics &metrics) {
+  return min<int32_t>(metrics.maxPixelSize, max<int32_t>(1, fontHeight * metrics.scalePercent / (metrics.bitmapHeight * 100)));
+}
+
+int32_t SymbolLayout::symbolAdvance(Kind kind, int32_t fontHeight) {
+  if (kind == Kind::Swirl) {
+    const SymbolMetrics metrics = swirlMetrics();
+    const int32_t glyphWidth = pixelSize(fontHeight, metrics) * metrics.bitmapWidth;
+    const int32_t preferredAdvance = (fontHeight * metrics.advancePercent + 50) / 100;
+    const int32_t spacing = (fontHeight * metrics.spacingPercent + 99) / 100;
+    return max<int32_t>(glyphWidth, preferredAdvance) + spacing;
+  }
+  return max<int32_t>(1, scaleSourceMetric(artworkFor(kind).advance, fontHeight));
 }
 
 SymbolLayout::Kind SymbolLayout::shortcodeAt(const String &value, size_t offset, size_t &length) {
@@ -54,20 +86,51 @@ int32_t SymbolLayout::measure(lgfx::LovyanGFX &target, const lgfx::GFXfont *font
   fontHeight_ = target.fontHeight(); width_ = 0;
   for (uint8_t index = 0; index < runCount_; ++index) {
     Run &run = runs_[index];
-    run.advance = run.kind == Kind::Text ? target.textWidth(run.text) : symbolAdvance(fontHeight_);
+    run.advance = run.kind == Kind::Text ? target.textWidth(run.text) : symbolAdvance(run.kind, fontHeight_);
     width_ += run.advance;
   }
   return width_;
 }
 
-void SymbolLayout::drawSymbol(lgfx::LovyanGFX &target, Kind kind, int32_t x, int32_t y, int32_t fontHeight, uint32_t foreground) {
-  const uint16_t *bitmap = kind == Kind::Swirl ? kSwirl : kind == Kind::Star ? kStar : kind == Kind::Frown ? kFrown : kind == Kind::Moon ? kMoon : kind == Kind::Smile ? kSmile : kHeart;
-  const int32_t pixel = max<int32_t>(1, fontHeight / 15);
-  const int32_t size = pixel * kBitmapSize;
-  const int32_t top = y + (fontHeight - size) / 2;
-  for (uint8_t row = 0; row < kBitmapSize; ++row)
-    for (uint8_t column = 0; column < kBitmapSize; ++column)
-      if (bitmap[row] & (0x800 >> column)) target.fillRect(x + column * pixel, top + row * pixel, pixel, pixel, foreground);
+void SymbolLayout::drawSymbol(lgfx::LovyanGFX &target, Kind kind, int32_t x, int32_t y, int32_t advance, int32_t fontHeight, uint32_t foreground) {
+  if (kind == Kind::Swirl) {
+    const SymbolMetrics metrics = swirlMetrics();
+    const uint32_t *bitmap = kSwirl;
+    const int32_t pixel = pixelSize(fontHeight, metrics);
+    const int32_t glyphWidth = pixel * metrics.bitmapWidth;
+    const int32_t glyphHeight = pixel * metrics.bitmapHeight;
+    const int32_t xOffset = (advance - glyphWidth) / 2;
+    const int32_t top = y + (fontHeight - glyphHeight) / 2;
+    for (uint8_t row = 0; row < metrics.bitmapHeight; ++row)
+      for (uint8_t column = 0; column < metrics.bitmapWidth; ++column)
+        if (bitmap[row] & (1UL << (metrics.bitmapWidth - 1 - column))) target.fillRect(x + xOffset + column * pixel, top + row * pixel, pixel, pixel, foreground);
+    return;
+  }
+
+  const hairclip::symbols::Artwork &artwork = artworkFor(kind);
+  const int32_t glyphWidth = max<int32_t>(1, scaleSourceMetric(artwork.width, fontHeight));
+  const int32_t glyphHeight = max<int32_t>(1, scaleSourceMetric(artwork.height, fontHeight));
+  const int32_t left = scaleSourceMetric(artwork.bearingX, fontHeight);
+  const int32_t baseline = (fontHeight * artwork.ascent + artwork.lineHeight / 2) / artwork.lineHeight;
+  const int32_t top = y + baseline + scaleSourceMetric(artwork.bearingY, fontHeight);
+  const uint8_t rowBytes = (artwork.width + 7) / 8;
+  for (int32_t row = 0; row < glyphHeight; ++row) {
+    const uint8_t sourceRow = (row * artwork.height) / glyphHeight;
+    int32_t spanStart = -1;
+    for (int32_t column = 0; column <= glyphWidth; ++column) {
+      bool ink = false;
+      if (column < glyphWidth) {
+        const uint8_t sourceColumn = (column * artwork.width) / glyphWidth;
+        const uint8_t packed = pgm_read_byte(artwork.mask + sourceRow * rowBytes + sourceColumn / 8);
+        ink = packed & (0x80 >> (sourceColumn % 8));
+      }
+      if (ink && spanStart < 0) spanStart = column;
+      else if (!ink && spanStart >= 0) {
+        target.fillRect(x + left + spanStart, top + row, column - spanStart, 1, foreground);
+        spanStart = -1;
+      }
+    }
+  }
 }
 
 void SymbolLayout::draw(lgfx::LovyanGFX &target, int32_t x, int32_t y, uint32_t foreground) const {
@@ -75,7 +138,7 @@ void SymbolLayout::draw(lgfx::LovyanGFX &target, int32_t x, int32_t y, uint32_t 
   for (uint8_t index = 0; index < runCount_; ++index) {
     const Run &run = runs_[index];
     if (run.kind == Kind::Text) target.drawString(run.text, cursor, y);
-    else drawSymbol(target, run.kind, cursor, y, fontHeight_, foreground);
+    else drawSymbol(target, run.kind, cursor, y, run.advance, fontHeight_, foreground);
     cursor += run.advance;
   }
 }
