@@ -6,6 +6,7 @@ import './src/metroRuntime';
 
 import { ConfigControls } from './src/components/ConfigControls';
 import { DevicePreview } from './src/components/DevicePreview';
+import { FirmwareAnnouncement } from './src/components/FirmwareAnnouncement';
 import { defaultDeviceConfig, sameDeviceConfig, snapshotDeviceConfig, themeColors, type DeviceConfig } from './src/device/config';
 import { simulatorDeviceInfo } from './src/device/deviceInfo';
 import type { HairclipDevice } from './src/device/bleTransport';
@@ -23,6 +24,7 @@ export default function App() {
     ComicRelief: require('../assets/fonts/Comic_Relief/ComicRelief-Regular.ttf'),
     ComicReliefBold: require('../assets/fonts/Comic_Relief/ComicRelief-Bold.ttf'),
   });
+  const [appLoaded, setAppLoaded] = useState(false);
   const controller = useMemo(() => new SessionController(new SimulatorController()), []);
   const [config, setConfig] = useState<DeviceConfig>(defaultDeviceConfig);
   const [committedConfig, setCommittedConfig] = useState<DeviceConfig>();
@@ -72,7 +74,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    controller.load().then((loaded) => { if (active) setEditable(loaded); });
+    controller.load().then((loaded) => { if (active) { setEditable(loaded); setAppLoaded(true); } }).catch(() => { if (active) setAppLoaded(true); });
     const unobserve = controller.observe((next) => setEditable(next));
     const unDevice = controller.observeDevice((received) => {
       const current = editableRef.current;
@@ -167,6 +169,7 @@ export default function App() {
   }
 
   return <SafeAreaView style={styles.safe}>
+    <FirmwareAnnouncement ready={webLayout && fontsLoaded && appLoaded && !isFlashRoute} onUpdate={openFlashRoute} />
     <StatusBar barStyle="dark-content" />
     <View pointerEvents="none" style={styles.atmosphere}><View style={styles.atmosphereOrb} /></View>
     <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>

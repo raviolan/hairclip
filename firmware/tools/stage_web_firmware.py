@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -13,7 +14,18 @@ DEFAULT_BINARY = ROOT / "firmware/.pio/build/lilygo-t-display-s3/firmware.bin"
 DEFAULT_DIST = ROOT / "companion/dist"
 APP_OFFSET = 0x10000
 APP_PARTITION_BYTES = 0xF00000
-FIRMWARE_VERSION = "0.3.0"
+VERSION_HEADER = ROOT / "firmware/include/device/firmware_version.h"
+
+
+def firmware_version() -> str:
+    try:
+        header = VERSION_HEADER.read_text(encoding="utf-8")
+    except OSError as error:
+        raise ValueError(f"Firmware version source could not be read: {VERSION_HEADER}") from error
+    match = re.search(r'^\s*#define\s+HAIRCLIP_FIRMWARE_VERSION\s+"([^"\r\n]+)"\s*$', header, re.MULTILINE)
+    if not match:
+        raise ValueError(f"Firmware version was not found in {VERSION_HEADER}")
+    return match.group(1)
 
 
 def main() -> int:
@@ -29,6 +41,12 @@ def main() -> int:
         return 1
     if not dist_dir.is_dir():
         print(f"Web export directory not found: {dist_dir}\nExport it first with: cd companion && npm run web:build", file=sys.stderr)
+        return 1
+
+    try:
+        version = firmware_version()
+    except ValueError as error:
+        print(error, file=sys.stderr)
         return 1
 
     size = binary.stat().st_size
@@ -48,7 +66,7 @@ def main() -> int:
     shutil.copyfile(binary, image_target)
     manifest = {
         "name": "Hairclip",
-        "version": FIRMWARE_VERSION,
+        "version": version,
         "builds": [
             {
                 "chipFamily": "ESP32-S3",
@@ -58,7 +76,7 @@ def main() -> int:
     }
     manifest_target.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Staged {image_target} ({size:,} bytes)")
-    print(f"Wrote {manifest_target} (app offset 0x{APP_OFFSET:X}, version {FIRMWARE_VERSION})")
+    print(f"Wrote {manifest_target} (app offset 0x{APP_OFFSET:X}, version {version})")
     return 0
 
 

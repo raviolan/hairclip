@@ -90,26 +90,96 @@ prove Bluefy support.
 
 ## Publish a Hairclip firmware update
 
-The web updater writes only the ESP32-S3 app image at `0x10000`; it does not
-erase the chip or replace the bootloader or partition table. The firmware image
-and manifest are staged into the ignored `companion/dist/firmware/` directory,
-so a normal Git-triggered Netlify build does not contain an update until a
-maintainer stages and deploys it.
+The updater writes one ESP32-S3 app image at `0x10000`. It does not write the
+bootloader or partition table, and uses `eraseAll: false`. The app partition
+starts at `0x10000`; NVS is a separate partition at `0x9000`, so saved messages
+and settings remain in NVS during this app-only update. This is a single app
+slot: keep Hairclip connected to power until the update finishes. If power is
+lost during flashing, the app may be left unbootable; there is no rollback
+image.
 
-For a manual release, from the repository root:
+### Build and stage a release
+
+From the repository root, set the release version in
+`firmware/tools/stage_web_firmware.py` by updating `FIRMWARE_VERSION` (for
+example, increment `0.3.0` to `0.3.1`). This is the version shown by `/flash`;
+the app does not maintain firmware history or enforce a version comparison.
+
+Build both deliverables and stage the app image into the completed web export:
 
 ```sh
-cd firmware && pio run
-cd ../companion && npm run web:build
-cd .. && python3 firmware/tools/stage_web_firmware.py
+(cd firmware && pio run)
+(cd companion && npm run web:build)
+python3 firmware/tools/stage_web_firmware.py
 ```
 
-Deploy that completed `companion/dist` directory to the existing Netlify site.
-The helper expects `firmware/.pio/build/lilygo-t-display-s3/firmware.bin`,
-checks that it is an ESP app image that fits the configured app partition, and
-writes `/firmware/hairclip-latest.bin` plus `/firmware/manifest.json`. Update
-the helper's single manifest version value when publishing a new release; no
-firmware history or version check is maintained by the app.
+The staging helper reads
+`firmware/.pio/build/lilygo-t-display-s3/firmware.bin`, checks the ESP app
+image magic and that it fits the configured `0xF00000` app partition, then
+writes these ignored release files under `companion/dist/`:
+
+- `firmware/hairclip-latest.bin`
+- `firmware/manifest.json`
+
+Before publishing, inspect `companion/dist/firmware/manifest.json`. It must
+report `name: "Hairclip"`, the version just set above, `chipFamily:
+"ESP32-S3"`, one part with `path: "hairclip-latest.bin"`, and `offset:
+65536` (`0x10000`). Confirm Git will ignore the generated release files:
+
+```sh
+git check-ignore -v companion/dist/firmware/manifest.json companion/dist/firmware/hairclip-latest.bin
+git status --short
+```
+
+### Publish to the existing Netlify site
+
+The Netlify Git build exports the web app but has no staged firmware binary.
+Publish the already-built `companion/dist` directory manually to the existing
+production site. Do not create a new site. If this checkout is not linked to
+the site yet, run these once from `companion/` and follow the prompts to select
+the existing site:
+
+```sh
+cd companion
+npx netlify-cli login
+npx netlify-cli link
+npx netlify-cli status
+```
+
+Check that `status` names the intended existing site. For each firmware
+release, after building and staging above, publish the existing export from
+`companion/`:
+
+```sh
+npx netlify-cli deploy --prod --dir=dist --no-build
+```
+
+This publishes both the web export and the staged firmware files. A later
+Git-triggered production deploy rebuilds `dist` without the ignored staged
+binary and can replace this manual deploy. After any Git production deploy,
+repeat the build, stage, and manual publish steps to restore the firmware
+assets. Repeat them for every new firmware release as well.
+
+### Verify the production deploy
+
+Set `SITE_URL` to the existing site's HTTPS production URL, then check the
+deployed manifest and firmware response headers. The manifest must return HTTP
+200 with `Content-Type: application/json`; its single app part must still use
+`hairclip-latest.bin` at `65536` (`0x10000`). The binary GET must return HTTP
+200 with `Content-Type: application/octet-stream`:
+
+```sh
+SITE_URL='https://your-existing-site.netlify.app'
+curl -fsS -D - "$SITE_URL/firmware/manifest.json"
+curl -fsS -D - -o /dev/null "$SITE_URL/firmware/hairclip-latest.bin"
+```
+
+Then open `https://your-existing-site.netlify.app/flash` on a desktop or laptop
+in current Chrome or Edge. On the secure HTTPS site, `/flash` should finish
+checking and report **Firmware is ready to install.** This confirms the route
+can fetch the JSON manifest and recognizes the image response type. Do not
+start installation unless you intend to update a connected device. These are
+post-deploy checks; they have not been run against the production site here.
 
 Physical acceptance test: deploy this branch, open its HTTPS URL in Bluefy on
 an iPhone, tap Connect and select Hairclip, compare the returned configuration

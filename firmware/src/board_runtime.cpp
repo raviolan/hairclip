@@ -1,7 +1,9 @@
 #include <Arduino.h>
 #include <esp_adc_cal.h>
 #include <esp_sleep.h>
+#include <Preferences.h>
 
+#include "device/firmware_version.h"
 #include "fonts/press_start_2p_30.h"
 #include "fonts/press_start_2p_20.h"
 #include "fonts/press_start_2p_40.h"
@@ -27,6 +29,8 @@ constexpr uint8_t kBatterySamples = 4;
 constexpr uint16_t kBatteryPresentMaximumMv = 4300;
 constexpr uint16_t kBatteryEmptyMv = 3300;
 constexpr uint16_t kBatteryFullMv = 4200;
+constexpr char kBatteryPreferencesNamespace[] = "hairclip";
+constexpr char kLastBatteryPercentageKey[] = "batteryPct";
 constexpr uint32_t kFrameIntervalMs = 33;
 // Physical LCD calibration. The companion mirrors this integer mapping so a
 // logical 320px trajectory has the same elapsed-time displacement everywhere.
@@ -76,6 +80,25 @@ void waitForReleasedButtons() {
   }
 }
 
+bool loadLastBatteryPercentage(uint8_t &percentage) {
+  Preferences preferences;
+  if (!preferences.begin(kBatteryPreferencesNamespace, true)) return false;
+  const bool hasValue = preferences.isKey(kLastBatteryPercentageKey);
+  const uint8_t storedValue = hasValue ? preferences.getUChar(kLastBatteryPercentageKey, 255) : 255;
+  preferences.end();
+  if (!hasValue || storedValue > 100) return false;
+  percentage = storedValue;
+  return true;
+}
+
+bool storeLastBatteryPercentage(uint8_t percentage) {
+  Preferences preferences;
+  if (!preferences.begin(kBatteryPreferencesNamespace, false)) return false;
+  const bool stored = preferences.putUChar(kLastBatteryPercentageKey, percentage) == sizeof(uint8_t);
+  preferences.end();
+  return stored;
+}
+
 #if defined(HAIRCLIP_TEXT_DIAGNOSTICS)
 void logTextBytes(const char *label, const String &text) {
   Serial.printf("TEXT DIAG %s bytes:", label);
@@ -122,6 +145,7 @@ BoardRuntime::BoardRuntime() : sprite_(&display_), tickerBand_(&display_) {}
 void BoardRuntime::begin() {
   pinMode(kLowerButtonGpio, INPUT_PULLUP);
   pinMode(kUpperButtonGpio, INPUT_PULLUP);
+  hasLastBatteryPercentage_ = loadLastBatteryPercentage(lastBatteryPercentage_);
   const bool wokeFromButton = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1;
   // ESP32-S3 EXT1 can only use ANY_LOW, so validate the second button before
   // starting display/BLE work. A lone button wake waits for release and sleeps.
@@ -456,10 +480,27 @@ bool BoardRuntime::validateWakeChord() {
 
 void BoardRuntime::showBatteryStatus() {
   batteryMillivolts_ = readBatteryMillivolts();
+  batteryUsbConnected_ = batteryMillivolts_ > kBatteryPresentMaximumMv;
+  if (!batteryUsbConnected_) {
+    batteryPercentage_ = static_cast<uint8_t>(constrain((static_cast<int32_t>(batteryMillivolts_) - kBatteryEmptyMv) * 100 /
+                                                            (kBatteryFullMv - kBatteryEmptyMv), 0, 100));
+    if ((!hasLastBatteryPercentage_ || batteryPercentage_ != lastBatteryPercentage_) &&
+        storeLastBatteryPercentage(batteryPercentage_)) {
+      lastBatteryPercentage_ = batteryPercentage_;
+      hasLastBatteryPercentage_ = true;
+    }
+  }
   batteryStatusVisible_ = true;
   batteryStatusUntilMs_ = millis() + kBatteryStatusOverlayMs;
   drawBatteryStatusOverlay();
-  Serial.printf("Battery status: %umV\n", batteryMillivolts_);
+  if (batteryUsbConnected_) {
+    if (hasLastBatteryPercentage_)
+      Serial.printf("Battery status: USB connected; last stored percentage=%u%%\n", lastBatteryPercentage_);
+    else
+      Serial.println("Battery status: USB connected; no stored battery percentage");
+  } else {
+    Serial.printf("Battery status: %umV (%u%%)\n", batteryMillivolts_, batteryPercentage_);
+  }
 }
 
 uint16_t BoardRuntime::readBatteryMillivolts() {
@@ -476,21 +517,22 @@ uint16_t BoardRuntime::readBatteryMillivolts() {
 
 void BoardRuntime::drawBatteryStatusOverlay() {
   if (!displayReady_) return;
-  const bool batteryPresent = batteryMillivolts_ <= kBatteryPresentMaximumMv;
-  const uint8_t percentage = batteryPresent
-      ? static_cast<uint8_t>(constrain((static_cast<int32_t>(batteryMillivolts_) - kBatteryEmptyMv) * 100 /
-                                           (kBatteryFullMv - kBatteryEmptyMv), 0, 100))
-      : 0;
-  const String value = batteryPresent ? String(batteryMillivolts_) + "mV" : "USB/NO BAT";
-  const String percentageText = batteryPresent ? String(percentage) + "%" : "";
+  const String versionText = String("v") + HAIRCLIP_FIRMWARE_VERSION;
   if (spriteReady_) {
     sprite_.fillScreen(TFT_BLACK);
     sprite_.setFont(&hairclip::fonts::PressStart2P20);
     sprite_.setTextColor(TFT_WHITE, TFT_BLACK);
     sprite_.setTextDatum(lgfx::middle_center);
-    sprite_.drawString("BATTERY", kDisplayWidth / 2, 36);
-    sprite_.drawString(value, kDisplayWidth / 2, 84);
-    if (batteryPresent) sprite_.drawString(percentageText, kDisplayWidth / 2, 132);
+    sprite_.drawString("BATTERY", kDisplayWidth / 2, batteryUsbConnected_ ? 22 : 30);
+    if (batteryUsbConnected_) {
+      sprite_.drawString("CHARGING", kDisplayWidth / 2, 58);
+      if (hasLastBatteryPercentage_)
+        sprite_.drawString(String("LAST SEEN ") + lastBatteryPercentage_ + "%", kDisplayWidth / 2, 103);
+    } else {
+      sprite_.drawString(String(batteryMillivolts_) + "mV", kDisplayWidth / 2, 74);
+      sprite_.drawString(String(batteryPercentage_) + "%", kDisplayWidth / 2, 116);
+    }
+    sprite_.drawString(versionText, kDisplayWidth / 2, 153);
     sprite_.pushSprite(0, 0);
     return;
   }
@@ -498,9 +540,16 @@ void BoardRuntime::drawBatteryStatusOverlay() {
   display_.setFont(&hairclip::fonts::PressStart2P20);
   display_.setTextColor(TFT_WHITE, TFT_BLACK);
   display_.setTextDatum(lgfx::middle_center);
-  display_.drawString("BATTERY", kDisplayWidth / 2, 36);
-  display_.drawString(value, kDisplayWidth / 2, 84);
-  if (batteryPresent) display_.drawString(percentageText, kDisplayWidth / 2, 132);
+  display_.drawString("BATTERY", kDisplayWidth / 2, batteryUsbConnected_ ? 22 : 30);
+  if (batteryUsbConnected_) {
+    display_.drawString("CHARGING", kDisplayWidth / 2, 58);
+    if (hasLastBatteryPercentage_)
+      display_.drawString(String("LAST SEEN ") + lastBatteryPercentage_ + "%", kDisplayWidth / 2, 103);
+  } else {
+    display_.drawString(String(batteryMillivolts_) + "mV", kDisplayWidth / 2, 74);
+    display_.drawString(String(batteryPercentage_) + "%", kDisplayWidth / 2, 116);
+  }
+  display_.drawString(versionText, kDisplayWidth / 2, 153);
 }
 
 [[noreturn]] void BoardRuntime::enterLowPowerSleep() {

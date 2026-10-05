@@ -100,6 +100,10 @@ class BoardRuntime final : public input::InputSource, public render::Renderer {
   bool batteryStatusVisible_ = false;
   uint32_t batteryStatusUntilMs_ = 0;
   uint16_t batteryMillivolts_ = 0;
+  uint8_t batteryPercentage_ = 0;
+  uint8_t lastBatteryPercentage_ = 0;
+  bool batteryUsbConnected_ = false;
+  bool hasLastBatteryPercentage_ = false;
   int32_t tickerX_ = 0;
   int64_t tickerXQ16_ = 0;
   int32_t tickerTextWidth_ = 0;

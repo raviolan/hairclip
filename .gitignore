@@ -3,4 +3,5 @@
 companion/node_modules/
 companion/.expo/
 companion/dist/
-
+.netlify/
+companion/.netlify/
