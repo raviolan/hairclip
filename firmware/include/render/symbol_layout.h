@@ -21,19 +21,7 @@ class SymbolLayout {
   int32_t width() const { return width_; }
 
  private:
-  struct SymbolMetrics {
-    uint8_t bitmapWidth;
-    uint8_t bitmapHeight;
-    uint8_t scalePercent;
-    uint8_t maxPixelSize;
-    int8_t verticalOffsetPercent;
-    uint8_t advancePercent;
-    uint8_t spacingPercent;
-  };
-
   static Kind shortcodeAt(const String &value, size_t offset, size_t &length);
-  static SymbolMetrics swirlMetrics();
-  static int32_t pixelSize(int32_t fontHeight, const SymbolMetrics &metrics);
   static int32_t symbolAdvance(Kind kind, int32_t fontHeight);
   static void drawSymbol(lgfx::LovyanGFX &target, Kind kind, int32_t x, int32_t y, int32_t advance, int32_t fontHeight, uint32_t foreground);
   void appendText(char character);

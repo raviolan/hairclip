@@ -3,8 +3,6 @@
 
 namespace render {
 namespace {
-constexpr uint32_t kSwirl[] = {0x0000, 0x01fc, 0x0004, 0x0004, 0x0004, 0x3fe4, 0x2024, 0x2024, 0x2224, 0x2224, 0x23e4, 0x2004, 0x2004, 0x3ffc, 0x0000, 0x0000};
-
 int32_t scaleSourceMetric(int32_t value, int32_t fontHeight) {
   return value >= 0 ? (value * fontHeight + 30) / 60 : -((-value * fontHeight + 30) / 60);
 }
@@ -16,29 +14,14 @@ const hairclip::symbols::Artwork &artworkFor(SymbolLayout::Kind kind) {
     case SymbolLayout::Kind::Moon: return hairclip::symbols::kMoon;
     case SymbolLayout::Kind::Heart: return hairclip::symbols::kHeart;
     case SymbolLayout::Kind::Star: return hairclip::symbols::kStar;
-    case SymbolLayout::Kind::Swirl: break;
+    case SymbolLayout::Kind::Swirl: return hairclip::symbols::kSwirl;
     case SymbolLayout::Kind::Text: break;
   }
   return hairclip::symbols::kSmile;
 }
 }
 
-SymbolLayout::SymbolMetrics SymbolLayout::swirlMetrics() {
-  return {16, 16, 130, 2, 0, 80, 8};
-}
-
-int32_t SymbolLayout::pixelSize(int32_t fontHeight, const SymbolMetrics &metrics) {
-  return min<int32_t>(metrics.maxPixelSize, max<int32_t>(1, fontHeight * metrics.scalePercent / (metrics.bitmapHeight * 100)));
-}
-
 int32_t SymbolLayout::symbolAdvance(Kind kind, int32_t fontHeight) {
-  if (kind == Kind::Swirl) {
-    const SymbolMetrics metrics = swirlMetrics();
-    const int32_t glyphWidth = pixelSize(fontHeight, metrics) * metrics.bitmapWidth;
-    const int32_t preferredAdvance = (fontHeight * metrics.advancePercent + 50) / 100;
-    const int32_t spacing = (fontHeight * metrics.spacingPercent + 99) / 100;
-    return max<int32_t>(glyphWidth, preferredAdvance) + spacing;
-  }
   return max<int32_t>(1, scaleSourceMetric(artworkFor(kind).advance, fontHeight));
 }
 
@@ -93,20 +76,6 @@ int32_t SymbolLayout::measure(lgfx::LovyanGFX &target, const lgfx::GFXfont *font
 }
 
 void SymbolLayout::drawSymbol(lgfx::LovyanGFX &target, Kind kind, int32_t x, int32_t y, int32_t advance, int32_t fontHeight, uint32_t foreground) {
-  if (kind == Kind::Swirl) {
-    const SymbolMetrics metrics = swirlMetrics();
-    const uint32_t *bitmap = kSwirl;
-    const int32_t pixel = pixelSize(fontHeight, metrics);
-    const int32_t glyphWidth = pixel * metrics.bitmapWidth;
-    const int32_t glyphHeight = pixel * metrics.bitmapHeight;
-    const int32_t xOffset = (advance - glyphWidth) / 2;
-    const int32_t top = y + (fontHeight - glyphHeight) / 2;
-    for (uint8_t row = 0; row < metrics.bitmapHeight; ++row)
-      for (uint8_t column = 0; column < metrics.bitmapWidth; ++column)
-        if (bitmap[row] & (1UL << (metrics.bitmapWidth - 1 - column))) target.fillRect(x + xOffset + column * pixel, top + row * pixel, pixel, pixel, foreground);
-    return;
-  }
-
   const hairclip::symbols::Artwork &artwork = artworkFor(kind);
   const int32_t glyphWidth = max<int32_t>(1, scaleSourceMetric(artwork.width, fontHeight));
   const int32_t glyphHeight = max<int32_t>(1, scaleSourceMetric(artwork.height, fontHeight));

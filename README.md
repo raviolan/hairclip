@@ -88,6 +88,29 @@ directory `companion`, build command `npm run web:build`, and publish directory
 `dist`. The preview must be served over HTTPS. A successful deploy does not
 prove Bluefy support.
 
+## Publish a Hairclip firmware update
+
+The web updater writes only the ESP32-S3 app image at `0x10000`; it does not
+erase the chip or replace the bootloader or partition table. The firmware image
+and manifest are staged into the ignored `companion/dist/firmware/` directory,
+so a normal Git-triggered Netlify build does not contain an update until a
+maintainer stages and deploys it.
+
+For a manual release, from the repository root:
+
+```sh
+cd firmware && pio run
+cd ../companion && npm run web:build
+cd .. && python3 firmware/tools/stage_web_firmware.py
+```
+
+Deploy that completed `companion/dist` directory to the existing Netlify site.
+The helper expects `firmware/.pio/build/lilygo-t-display-s3/firmware.bin`,
+checks that it is an ESP app image that fits the configured app partition, and
+writes `/firmware/hairclip-latest.bin` plus `/firmware/manifest.json`. Update
+the helper's single manifest version value when publishing a new release; no
+firmware history or version check is maintained by the app.
+
 Physical acceptance test: deploy this branch, open its HTTPS URL in Bluefy on
 an iPhone, tap Connect and select Hairclip, compare the returned configuration
 with the physical display, send a short message, then disconnect/reconnect and

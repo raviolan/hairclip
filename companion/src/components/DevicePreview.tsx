@@ -15,22 +15,7 @@ const webNoWrap = { whiteSpace: 'pre' } as unknown as TextStyle;
 // theme IDs, persisted configuration, and BLE payloads remain untouched.
 const previewThemeColors: Record<ThemeId, string> = { GASLIGHT: '#F2E51E', BADDIE: '#C8F31A', 'BEST FRIENDS 4EVER': '#CFFFF0', CASH$FLOW: '#D084FF', BOOBZ: '#E01868', 'IDK IT WAS JUST CUTE': '#42DFFF', 'PRINCESS TOADSTOOL': '#FF7AA8', PEACH: '#FFD0EC' };
 
-const SWIRL_BITMAP_SIZE = 16;
-const SWIRL_METRICS = { bitmapWidth: 16, bitmapHeight: 16, scalePercent: 130, maxPixelSize: 2, verticalOffsetPercent: 0, advancePercent: 80, spacingPercent: 8 };
-const swirlPixels = [0x0000, 0x01fc, 0x0004, 0x0004, 0x0004, 0x3fe4, 0x2024, 0x2024, 0x2224, 0x2224, 0x23e4, 0x2004, 0x2004, 0x3ffc, 0x0000, 0x0000];
-
 function PixelSymbol({ symbol, size }: { symbol: SymbolShortcode; size: number }) {
-  if (symbol === ':swirl:') {
-    const metrics = SWIRL_METRICS;
-    const dot = Math.min(metrics.maxPixelSize, Math.max(1, Math.floor(size * metrics.scalePercent / (metrics.bitmapHeight * 100))));
-    const glyphWidth = dot * metrics.bitmapWidth;
-    const glyphHeight = dot * metrics.bitmapHeight;
-    const spacing = Math.ceil(size * metrics.spacingPercent / 100);
-    const advance = Math.max(glyphWidth, Math.round(size * metrics.advancePercent / 100)) + spacing;
-    const horizontalOffset = Math.floor((advance - glyphWidth) / 2);
-    const top = Math.floor((size - glyphHeight) / 2);
-    return <View accessibilityLabel="swirl symbol" style={{ width: advance, height: size, position: 'relative', flexShrink: 0 }}><View style={{ position: 'absolute', left: horizontalOffset, top, width: glyphWidth, height: glyphHeight, flexWrap: 'wrap', flexDirection: 'row' }}>{swirlPixels.flatMap((row, y) => Array.from({ length: SWIRL_BITMAP_SIZE }, (_, x) => <View key={`${x}:${y}`} style={{ width: dot, height: dot, backgroundColor: row & (1 << (metrics.bitmapWidth - 1 - x)) ? '#000' : 'transparent' }} />))}</View></View>;
-  }
   const artwork = symbolArtwork[symbol];
   const scale = size / 60;
   const glyphWidth = Math.max(1, Math.round(artwork.width * scale));

@@ -11,3 +11,11 @@ the ASCII apostrophe `'` (U+0027). Regenerate them with:
 ```sh
 python3 firmware/tools/generate_press_start_font.py
 ```
+
+## Symbol artwork sources
+
+`symbol-artwork/NotoSansCham[wght].ttf` is used only by
+`firmware/tools/generate_symbol_artwork.py` to rasterize U+AA5C (`꩜`). Its
+SIL Open Font License is included as `symbol-artwork/NotoSansCham-OFL.txt`.
+The generated monochrome bitmap and metrics are committed for the firmware
+and companion preview; neither runtime loads this font.

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import Slider from '@react-native-community/slider';
 import { Alert, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, Pressable, useWindowDimensions } from 'react-native';
 import { useFonts } from 'expo-font';
+import './src/metroRuntime';
 
 import { ConfigControls } from './src/components/ConfigControls';
 import { DevicePreview } from './src/components/DevicePreview';
@@ -14,6 +15,9 @@ import { SimulatorController } from './src/device/simulatorController';
 type ConnectionFlow = 'idle' | 'scanning' | 'found' | 'choosing' | 'connecting' | 'notFound';
 
 export default function App() {
+  const webLayout = Platform.OS === 'web';
+  const [isFlashRoute, setIsFlashRoute] = useState(() => webLayout && typeof window !== 'undefined' && window.location.pathname === '/flash');
+  const [FlashRoute, setFlashRoute] = useState<ComponentType<{ onBack: () => void }> | null>(null);
   const [fontsLoaded, fontsError] = useFonts({
     PressStart2P: require('../assets/fonts/PressStart2P-Regular.ttf'),
     ComicRelief: require('../assets/fonts/Comic_Relief/ComicRelief-Regular.ttf'),
@@ -38,6 +42,33 @@ export default function App() {
   const deviceCardY = useRef(0);
   const setEditable = (next: DeviceConfig) => { editableRef.current = next; setConfig(next); };
   const setCommitted = (next: DeviceConfig) => { const copy = snapshotDeviceConfig(next); committedRef.current = copy; setCommittedConfig(copy); };
+
+  useEffect(() => {
+    if (!webLayout) return;
+    const syncRoute = () => setIsFlashRoute(window.location.pathname === '/flash');
+    window.addEventListener('popstate', syncRoute);
+    return () => window.removeEventListener('popstate', syncRoute);
+  }, [webLayout]);
+
+  useEffect(() => {
+    if (!webLayout || !isFlashRoute || FlashRoute) return;
+    let active = true;
+    import('./src/firmware/FlashRoute').then(({ default: Route }) => {
+      if (active) setFlashRoute(() => Route);
+    });
+    return () => { active = false; };
+  }, [webLayout, isFlashRoute, FlashRoute]);
+
+  const openFlashRoute = () => {
+    if (!webLayout) return;
+    window.history.pushState({}, '', '/flash');
+    setIsFlashRoute(true);
+  };
+  const returnToCompanion = () => {
+    if (!webLayout) return;
+    window.history.pushState({}, '', '/');
+    setIsFlashRoute(false);
+  };
 
   useEffect(() => {
     let active = true;
@@ -112,7 +143,6 @@ export default function App() {
     if (connectionFlow === 'choosing') return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Choose your Hairclip</Text>{devices.map((device) => <Pressable key={device.id} style={styles.choice} onPress={() => void connect(device)}><Text style={styles.choiceTitle}>Hairclip</Text><Text style={styles.technicalName}>{device.name}</Text></Pressable>)}</View>;
     return <View style={styles.connectionState}><Text style={styles.connectionTitle}>Ready when you are</Text><Text style={styles.connectionHint}>Find your Hairclip to save changes to the device.</Text><Pressable style={styles.primaryButton} onPress={() => void findHairclip()}><Text style={styles.primaryButtonText}>Find my Hairclip</Text></Pressable></View>;
   };
-  const webLayout = Platform.OS === 'web';
   const { width: viewportWidth } = useWindowDimensions();
   const floatingPreviewWidth = Math.min(270, Math.max(148, viewportWidth * 0.44));
   const deviceSection = <View style={styles.card} onLayout={(event) => { deviceCardY.current = event.nativeEvent.layout.y; }}>
@@ -131,6 +161,11 @@ export default function App() {
 
   if (!fontsLoaded && !fontsError) return <SafeAreaView style={styles.safe} />;
 
+  if (webLayout && isFlashRoute) {
+    if (!FlashRoute) return <SafeAreaView style={styles.safe}><Text style={styles.connectionHint}>Opening the Hairclip updater…</Text></SafeAreaView>;
+    return <FlashRoute onBack={returnToCompanion} />;
+  }
+
   return <SafeAreaView style={styles.safe}>
     <StatusBar barStyle="dark-content" />
     <View pointerEvents="none" style={styles.atmosphere}><View style={styles.atmosphereOrb} /></View>
@@ -140,7 +175,7 @@ export default function App() {
       {previewSection}
       <ConfigControls config={config} onChange={change} />
       {!webLayout && deviceSection}
-      {webLayout && shortcutsSection}
+      {webLayout && <>{shortcutsSection}<Pressable accessibilityRole="link" accessibilityLabel="Get latest update" onPress={openFlashRoute} style={styles.updateLink}><Text style={styles.updateLinkText}>Get latest update</Text></Pressable></>}
     </ScrollView>
     {webLayout && previewPinned && <View pointerEvents="box-none" style={styles.floatingPreviewPosition}>
       <View style={[styles.floatingPreviewCard, { width: floatingPreviewWidth }]}>
@@ -203,6 +238,7 @@ const styles = StyleSheet.create({
   scaleLabel: { color: MUTED, fontFamily: 'ComicRelief', fontSize: 12 },
   segmented: { flexDirection: 'row', padding: 3, borderRadius: 5, backgroundColor: '#e9e2f2', borderWidth: 1, borderColor: '#cbb8d0' },
   shortcuts: { gap: 10, padding: 12, borderRadius: 7, backgroundColor: '#f1edf8', borderWidth: 1, borderColor: '#d7c8dd' }, shortcutsTitle: { color: INK, fontFamily: 'PressStart2P', fontSize: 9, lineHeight: 16 }, shortcutGroup: { gap: 3 }, shortcutHeading: { color: '#806686', fontFamily: 'PressStart2P', fontSize: 8, lineHeight: 14 }, shortcutLine: { color: MUTED, fontFamily: 'ComicRelief', fontSize: 13, lineHeight: 18 }, shortcutAction: { color: INK, fontFamily: 'ComicReliefBold' }, bothShortcuts: { gap: 3, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#d7c8dd' },
+  updateLink: { alignSelf: 'center', paddingVertical: 14, paddingHorizontal: 18, borderRadius: 8, borderWidth: 1, borderColor: '#cbb8d0', backgroundColor: '#fffaf2' }, updateLinkText: { color: INK, fontFamily: 'ComicReliefBold', fontSize: 15, textDecorationLine: 'underline' },
   segment: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 3 },
   segmentActive: { backgroundColor: INK, shadowColor: '#8b78a6', shadowOpacity: .18, shadowRadius: 0, shadowOffset: { width: 2, height: 2 }, elevation: 2 },
   segmentText: { color: MUTED, fontFamily: 'PressStart2P', fontSize: 9, lineHeight: 16 },
